@@ -30,7 +30,7 @@ object MainForm: TMainForm
     Width = 734
     Align = alTop
     AutoSnap = False
-    Beveled = True
+    Beveled = False
     MinSize = 50
     OnMoved = Splitter1Moved
     ResizeAnchor = akTop
@@ -43,7 +43,7 @@ object MainForm: TMainForm
     Width = 734
     Align = alClient
     BevelOuter = bvNone
-    BorderWidth = 1
+    BorderWidth = 2
     FullRepaint = False
     PopupMenu = PopupMenu2
     TabOrder = 0
@@ -55,6 +55,7 @@ object MainForm: TMainForm
     Width = 734
     Align = alBottom
     AutoSize = True
+    BevelOuter = bvNone
     ClientHeight = 32
     ClientWidth = 734
     TabOrder = 1
@@ -117,7 +118,9 @@ object MainForm: TMainForm
       Alignment = taCenter
       Anchors = [akTop, akLeft, akRight]
       Caption = 'No Process Selected'
+      Hint = 'Select a target process before scanning'
       ParentColor = False
+      ShowHint = True
       WordWrap = True
       OnDblClick = ProcessLabelDblClick
       OnMouseDown = ProcessLabelMouseDown
@@ -128,7 +131,7 @@ object MainForm: TMainForm
       AnchorSideTop.Control = Label6
       Left = 39
       Height = 15
-      Hint = 'This shows the amount of addresses found'
+      Hint = 'Current number of scan results'
       Top = 31
       Width = 6
       BorderSpacing.Left = 2
@@ -189,6 +192,7 @@ object MainForm: TMainForm
       Width = 30
       Action = actOpen
       BorderSpacing.Top = 3
+      Hint = 'Open a cheat table or trainer file'
       Images = mfImageList
       ImageIndex = 3
       ImageWidth = 23
@@ -205,6 +209,7 @@ object MainForm: TMainForm
       Top = 3
       Width = 30
       Action = actSave
+      Hint = 'Save the current table'
       Images = mfImageList
       ImageIndex = 4
       ImageWidth = 23
@@ -249,7 +254,7 @@ object MainForm: TMainForm
       AnchorSideBottom.Side = asrBottom
       Left = 337
       Height = 28
-      Hint = 'Copy all selected items to the address list'
+      Hint = 'Add the selected scan results to the address list'
       Top = 369
       Width = 28
       Anchors = [akLeft, akBottom]
@@ -270,10 +275,12 @@ object MainForm: TMainForm
       Width = 76
       AutoSize = True
       Caption = 'First Scan'
-      Constraints.MinWidth = 75
+      Constraints.MinWidth = 82
       Enabled = False
+      Hint = 'Select a process and enter a value before starting the first scan'
       OnClick = btnNewScanClick
       ParentShowHint = False
+      ShowHint = True
       TabOrder = 0
     end
     object gbScanOptions: TGroupBox
@@ -291,10 +298,10 @@ object MainForm: TMainForm
       BorderSpacing.Left = 6
       BorderSpacing.Top = 6
       BorderSpacing.Right = 6
-      Caption = 'Memory Scan Options'
+      Caption = 'Scan Range and Memory Options'
       ClientHeight = 167
       ClientWidth = 196
-      Constraints.MinWidth = 10
+      Constraints.MinWidth = 220
       Enabled = False
       TabOrder = 2
       OnChangeBounds = gbScanOptionsChangeBounds
@@ -320,7 +327,7 @@ object MainForm: TMainForm
           AnchorSideTop.Side = asrBottom
           Left = 2
           Height = 19
-          Hint = 'Unchecked:'#13#10'Do not scan copy-on-write memory'#13#10#13#10'Checked:'#13#10'Only scan copy-on-write memory'#13#10#13#10'Gray:'#13#10'Don''t care if it''s copy-on-write or not'
+          Hint = 'Filter copy-on-write memory: checked only, unchecked exclude, gray any'
           Top = 19
           Width = 92
           AllowGrayed = True
@@ -336,7 +343,7 @@ object MainForm: TMainForm
           AnchorSideTop.Control = Panel2
           Left = 2
           Height = 19
-          Hint = 'Unchecked:'#13#10'Do not scan writable memory'#13#10#13#10'Checked:'#13#10'Only scan writable memory'#13#10#13#10'Gray:'#13#10'Don''t care if it''s writable memory or not'
+          Hint = 'Filter writable memory: checked only, unchecked exclude, gray any'
           Top = 0
           Width = 64
           AllowGrayed = True
@@ -358,7 +365,7 @@ object MainForm: TMainForm
           AnchorSideRight.Side = asrBottom
           Left = 117
           Height = 19
-          Hint = 'Unchecked:'#13#10'Do not scan executable memory'#13#10#13#10'Checked:'#13#10'Only scan executable memory'#13#10#13#10'Gray:'#13#10'Don''t care if it''s executable or not'
+          Hint = 'Filter executable memory: checked only, unchecked exclude, gray any'
           Top = 0
           Width = 77
           AllowGrayed = True
@@ -425,6 +432,8 @@ object MainForm: TMainForm
           Alignment = taRightJustify
           Anchors = [akTop, akLeft, akRight]
           BorderSpacing.Top = 2
+          Hint = 'End address for the scan range'
+          ShowHint = True
           TabOrder = 1
           Text = 'ffffffff'
         end
@@ -442,6 +451,8 @@ object MainForm: TMainForm
           Anchors = [akTop, akLeft, akRight]
           BorderSpacing.Left = 6
           BorderSpacing.Right = 6
+          Hint = 'Start address for the scan range'
+          ShowHint = True
           TabOrder = 0
           Text = '00000000'
         end
@@ -468,7 +479,7 @@ object MainForm: TMainForm
           AnchorSideTop.Side = asrCenter
           Left = 2
           Height = 19
-          Hint = 'Speeds up the scan and decreases useless results by skipping unaligned memory, or only scans addresses ending with specific digits'
+          Hint = 'Skip unaligned addresses or scan only addresses ending with specific digits'
           Top = 29
           Width = 69
           BorderSpacing.Left = 2
@@ -495,7 +506,9 @@ object MainForm: TMainForm
           BorderSpacing.Top = 8
           Constraints.MinWidth = 10
           Enabled = False
+          Hint = 'Alignment value or last digits used by Fast Scan'
           OnKeyPress = edtAlignmentKeyPress
+          ShowHint = True
           TabOrder = 1
           Text = '4'
         end
@@ -618,9 +631,11 @@ object MainForm: TMainForm
       AutoSize = True
       BorderSpacing.Left = 10
       Caption = 'Next Scan'
-      Constraints.MinWidth = 75
+      Constraints.MinWidth = 82
       Enabled = False
+      Hint = 'After the first scan, filter the current results with these settings'
       OnClick = btnNextScanClick
+      ShowHint = True
       TabOrder = 1
     end
     object ScanType: TComboBox
@@ -638,6 +653,7 @@ object MainForm: TMainForm
       BorderSpacing.Bottom = 2
       DropDownCount = 9
       Enabled = False
+      Hint = 'Choose how the entered value should be compared during the scan'
       ItemHeight = 15
       ItemIndex = 0
       Items.Strings = (
@@ -652,6 +668,7 @@ object MainForm: TMainForm
         'Unknown initial value'
       )
       OnChange = ScanTypeChange
+      ShowHint = True
       Style = csDropDownList
       TabOrder = 6
       Text = 'Exact value'
@@ -670,6 +687,7 @@ object MainForm: TMainForm
       BorderSpacing.Right = 6
       DropDownCount = 11
       Enabled = False
+      Hint = 'Choose the data type to scan for'
       ItemHeight = 15
       ItemIndex = 0
       Items.Strings = (
@@ -688,6 +706,7 @@ object MainForm: TMainForm
       OnChange = VarTypeChange
       OnDropDown = VarTypeDropDown
       PopupMenu = pmValueType
+      ShowHint = True
       Style = csDropDownList
       TabOrder = 7
       Text = 'Binary'
@@ -700,7 +719,7 @@ object MainForm: TMainForm
       AnchorSideRight.Control = LogoPanel
       Left = 101
       Height = 16
-      Hint = 'This shows how far Cheat Engine is with searching'
+      Hint = 'Scan progress'
       Top = 15
       Width = 581
       Anchors = [akTop, akLeft, akRight]
@@ -724,7 +743,9 @@ object MainForm: TMainForm
       BorderSpacing.Right = 5
       Caption = 'Undo Scan'
       Enabled = False
+      Hint = 'Restore the previous scan result set'
       OnClick = UndoScanClick
+      ShowHint = True
       TabOrder = 3
     end
     object scanvalue: TEdit
@@ -739,8 +760,10 @@ object MainForm: TMainForm
       Anchors = [akTop, akLeft, akRight]
       BorderSpacing.Right = 5
       Enabled = False
+      Hint = 'Enter the value to search for'
       OnKeyPress = ScanvalueoldKeyPress
       PopupMenu = ccpmenu
+      ShowHint = True
       TabOrder = 4
     end
     object Panel7: TPanel
@@ -753,13 +776,15 @@ object MainForm: TMainForm
       ClientHeight = 36
       ClientWidth = 36
       Color = clRed
+      Hint = 'Select a process before scanning'
       ParentColor = False
       ParentFont = False
+      ShowHint = True
       TabOrder = 10
       object sbOpenProcess: TSpeedButton
         Left = 3
         Height = 30
-        Hint = 'Select a process to open'
+        Hint = 'Select the target process before scanning'
         Top = 3
         Width = 30
         BorderSpacing.Around = 3
@@ -1154,7 +1179,9 @@ object MainForm: TMainForm
         AutoSize = True
         Caption = 'Settings'
         Flat = True
+        Hint = 'Open settings'
         OnClick = SettingsClick
+        ShowHint = True
       end
     end
     object pnlScanValueOptions: TPanel
@@ -1610,8 +1637,10 @@ object MainForm: TMainForm
       BorderSpacing.Left = 5
       BorderSpacing.Right = 5
       Enabled = False
+      Hint = 'Enter the second value for range-based scans'
       OnKeyPress = ScanvalueoldKeyPress
       PopupMenu = ccpmenu
+      ShowHint = True
       TabOrder = 5
     end
     object ScanText2: TLabel
@@ -1621,7 +1650,7 @@ object MainForm: TMainForm
       Height = 15
       Top = 79
       Width = 56
-      Caption = 'Scan Value'
+      Caption = 'Second Value'
       Enabled = False
       ParentBidiMode = False
       ParentColor = False
@@ -1645,7 +1674,7 @@ object MainForm: TMainForm
       AnchorSideBottom.Control = btnMemoryView
       Left = 0
       Height = 351
-      Hint = 'This list shows all the found addresses that matched your last scan'
+      Hint = 'Scan results. Double-click a result or use the add button to add it to the address list'
       Top = 46
       Width = 337
       Anchors = [akTop, akLeft, akRight, akBottom]
@@ -1690,13 +1719,16 @@ object MainForm: TMainForm
       AnchorSideBottom.Control = Panel5
       AnchorSideBottom.Side = asrBottom
       Left = 589
-      Height = 18
+      Height = 24
       Top = 402
       Width = 145
       Anchors = [akRight, akBottom]
       BorderSpacing.Bottom = 5
       Caption = 'Add Address Manually'
+      Constraints.MinHeight = 24
+      Hint = 'Manually add an address to the address list'
       OnClick = btnAddAddressManuallyClick
+      ShowHint = True
       TabOrder = 16
     end
     object btnMemoryView: TButton
@@ -1704,13 +1736,16 @@ object MainForm: TMainForm
       AnchorSideBottom.Control = Panel5
       AnchorSideBottom.Side = asrBottom
       Left = 0
-      Height = 18
+      Height = 24
       Top = 402
       Width = 98
       Anchors = [akLeft, akBottom]
       BorderSpacing.Bottom = 5
       Caption = 'Memory View'
+      Constraints.MinHeight = 24
+      Hint = 'Open the memory viewer for advanced inspection'
       OnClick = btnMemoryViewClick
+      ShowHint = True
       TabOrder = 17
     end
     object cbCompareToSavedScan: TCheckBox
@@ -2256,6 +2291,7 @@ object MainForm: TMainForm
     end
     object actMemoryView: TAction
       Caption = 'actMemoryView'
+      Hint = 'Open the memory viewer'
       OnExecute = btnMemoryViewClick
       ShortCut = 16461
     end
