@@ -1,0 +1,32 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Cheat Engine 7.6.6\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: coolvitto\n"
+"Language-Team: \n"
+"Language: ja_JP\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: Poedit 3.9\n"
+
+#: SS-OaPF
+msgid "Open a process first"
+msgstr "最初にプロセスを開いてください"
+
+#: SS-CESF
+msgid "Cheat Engine Scan files"
+msgstr "Cheat Engine スキャンファイル"
+
+#: SS-OaPFDaS
+msgid "Open a process first and do a scan"
+msgstr "最初にプロセスを開いてスキャンを実行してください"
+
+#: SS-SSS
+msgid "Save scan session"
+msgstr "スキャンセッションを保存"
+
+#: SS-LSS
+msgid "Load scan session"
+msgstr "スキャンセッションを読み込み"
