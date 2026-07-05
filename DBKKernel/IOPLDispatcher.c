@@ -657,15 +657,24 @@ NTSTATUS DispatchIoctl(IN PDEVICE_OBJECT DeviceObject, IN PIRP Irp)
 					UINT_PTR toread;
 
 					
-					pinp=Irp->AssociatedIrp.SystemBuffer;
-					pinp2=(UCHAR *)pinp;
-					viewBase.QuadPart = (ULONGLONG)(pinp->startaddress);					
-					
-					length=0x2000;//pinp->bytestoread;
-					toread=(UINT_PTR)pinp->bytestoread;
 
-					memoryview=NULL;
-					ntStatus=ZwMapViewOfSection(
+					pinp = Irp->AssociatedIrp.SystemBuffer;
+					pinp2 = (UCHAR*)pinp;
+					viewBase.QuadPart = (ULONGLONG)(pinp->startaddress);
+
+					length = 0x2000;//pinp->bytestoread;
+					toread = (UINT_PTR)pinp->bytestoread;
+
+					if (!IsValidPhysicalRange(pinp->startaddress, pinp->bytestoread))
+					{
+						//DbgPrint("IOCTL_CE_WRITEPHYSICALMEMORY: %p-%p is not backed by real RAM, refusing to map\n", pinp->startaddress, pinp->startaddress + pinp->bytestoread);
+						ntStatus = STATUS_UNSUCCESSFUL;
+						ZwClose(physmem);
+						break;
+					}
+
+					memoryview = NULL;
+					ntStatus = ZwMapViewOfSection(
 						physmem,  //sectionhandle
 						NtCurrentProcess(), //processhandle
 						&memoryview, //BaseAddress
