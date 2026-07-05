@@ -630,79 +630,20 @@ NTSTATUS DispatchIoctl(IN PDEVICE_OBJECT DeviceObject, IN PIRP Irp)
 
 		case IOCTL_CE_WRITEPHYSICALMEMORY:
 			{
-				HANDLE			physmem;
-				UNICODE_STRING	physmemString;
-				OBJECT_ATTRIBUTES attributes;
-				WCHAR			physmemName[] = L"\\device\\physicalmemory";
-				UCHAR*			memoryview;
-
-				RtlInitUnicodeString( &physmemString, physmemName );	
-
-            	InitializeObjectAttributes( &attributes, &physmemString, OBJ_CASE_INSENSITIVE, NULL, NULL );	
-			    ntStatus=ZwOpenSection( &physmem, SECTION_ALL_ACCESS, &attributes );
-				if (ntStatus==STATUS_SUCCESS)
+				struct input
 				{
-					//hey look, it didn't kill it
-					struct input
-					{
-						UINT64 startaddress;
-						UINT64 bytestoread;
-					} *pinp;
+					UINT64 startaddress;
+					UINT64 bytestoread;
+				} *pinp;
 
-					UCHAR* pinp2;
+				pinp = Irp->AssociatedIrp.SystemBuffer;
 
-					SIZE_T length;
-					PHYSICAL_ADDRESS	viewBase;
-					UINT_PTR offset;
-					UINT_PTR toread;
+				//DbgPrint("IOCTL_CE_WRITEPHYSICALMEMORY:pinp->startaddress=%x, pinp->bytestoread=%d", pinp->startaddress, pinp->bytestoread);
 
-					
-
-					pinp = Irp->AssociatedIrp.SystemBuffer;
-					pinp2 = (UCHAR*)pinp;
-					viewBase.QuadPart = (ULONGLONG)(pinp->startaddress);
-
-					length = 0x2000;//pinp->bytestoread;
-					toread = (UINT_PTR)pinp->bytestoread;
-
-					if (!IsValidPhysicalRange(pinp->startaddress, pinp->bytestoread))
-					{
-						//DbgPrint("IOCTL_CE_WRITEPHYSICALMEMORY: %p-%p is not backed by real RAM, refusing to map\n", pinp->startaddress, pinp->startaddress + pinp->bytestoread);
-						ntStatus = STATUS_UNSUCCESSFUL;
-						ZwClose(physmem);
-						break;
-					}
-
-					memoryview = NULL;
-					ntStatus = ZwMapViewOfSection(
-						physmem,  //sectionhandle
-						NtCurrentProcess(), //processhandle
-						&memoryview, //BaseAddress
-						0L, //ZeroBits
-						length, //CommitSize
-						&viewBase, //SectionOffset
-						&length, //ViewSize
-						ViewShare,
-						0,
-						PAGE_READWRITE);
-
-					if (ntStatus==STATUS_SUCCESS)
-					{
-                        offset=(UINT_PTR)(pinp->startaddress)-(UINT_PTR)viewBase.QuadPart;
-						RtlCopyMemory(&memoryview[offset],&pinp2[16],toread);
-
-						ZwUnmapViewOfSection(
-							NtCurrentProcess(), //processhandle
-							memoryview);
-					}
-
-					ZwClose(physmem);
-				}
+				ntStatus = WritePhysicalMemory((char*)(UINT_PTR)pinp->startaddress, (UINT_PTR)pinp->bytestoread, (UCHAR*)pinp + 16);
 
 				break;
 			}
-
-			
 
 		case IOCTL_CE_GETPHYSICALADDRESS:
 			{

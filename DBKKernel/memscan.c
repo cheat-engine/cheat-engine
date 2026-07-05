@@ -178,9 +178,9 @@ BOOLEAN IsAddressSafe(UINT_PTR StartAddress)
 #ifdef AMD64
 		UINT_PTR kernelbase=0x7fffffffffffffffULL;
 
-		
-		if (StartAddress<kernelbase)
-			return TRUE;
+
+		if (StartAddress < kernelbase)
+			return MmIsAddressValid((PVOID)StartAddress);
 		else
 		{
 			PHYSICAL_ADDRESS physical;
@@ -646,6 +646,125 @@ NTSTATUS ReadPhysicalMemory(char *startaddress, UINT_PTR bytestoread, void *outp
 
 	MmUnlockPages(outputMDL);
 	IoFreeMdl(outputMDL);
+	return ntStatus;
+}
+
+NTSTATUS WritePhysicalMemory(char* startaddress, UINT_PTR bytestowrite, void* input)
+{
+	HANDLE			physmem;
+	UNICODE_STRING	physmemString;
+	OBJECT_ATTRIBUTES attributes;
+	WCHAR			physmemName[] = L"\\device\\physicalmemory";
+	UCHAR* memoryview;
+	NTSTATUS		ntStatus = STATUS_UNSUCCESSFUL;
+	PMDL			inputMDL;
+
+	//DbgPrint("WritePhysicalMemory(%p, %d, %p)", startaddress, bytestowrite, input);
+
+	if (((UINT64)startaddress > getMaxPhysAddress()) || ((UINT64)startaddress + bytestowrite > getMaxPhysAddress()))
+	{
+		DbgPrint("Invalid physical address\n");
+		return ntStatus;
+	}
+
+	if (!IsValidPhysicalRange((UINT64)startaddress, (UINT64)bytestowrite))
+	{
+		//DbgPrint("WritePhysicalMemory: %p-%p is not backed by real RAM, refusing to map\n", startaddress, (UINT64)startaddress+bytestowrite);
+		return ntStatus;
+	}
+
+	inputMDL = IoAllocateMdl(input, (ULONG)bytestowrite, FALSE, FALSE, NULL);
+	__try
+	{
+		MmProbeAndLockPages(inputMDL, KernelMode, IoReadAccess);
+	}
+	__except (1)
+	{
+		IoFreeMdl(inputMDL);
+		return STATUS_UNSUCCESSFUL;
+	}
+
+	__try
+	{
+		RtlInitUnicodeString(&physmemString, physmemName);
+
+		InitializeObjectAttributes(&attributes, &physmemString, OBJ_CASE_INSENSITIVE, NULL, NULL);
+		ntStatus = ZwOpenSection(&physmem, SECTION_ALL_ACCESS, &attributes);
+		if (ntStatus == STATUS_SUCCESS)
+		{
+			//hey look, it didn't kill it
+			SIZE_T length;
+			PHYSICAL_ADDRESS	viewBase;
+			UINT_PTR offset;
+			UINT_PTR towrite;
+
+			viewBase.QuadPart = (ULONGLONG)(startaddress);
+
+			length = 0x2000; //in case of a overlapping region
+			towrite = bytestowrite;
+
+			memoryview = NULL;
+
+			DbgPrint("WritePhysicalMemory:viewBase.QuadPart=%x", viewBase.QuadPart);
+
+
+			ntStatus = ZwMapViewOfSection(
+				physmem,  //sectionhandle
+				NtCurrentProcess(), //processhandle (should be -1)
+				&memoryview, //BaseAddress
+				0L, //ZeroBits
+				length, //CommitSize
+				&viewBase, //SectionOffset
+				&length, //ViewSize
+				ViewShare,
+				0,
+				PAGE_READWRITE);
+
+			if ((ntStatus == STATUS_SUCCESS) && (memoryview != NULL))
+			{
+				if (towrite > length)
+					towrite = length;
+
+				if (towrite)
+				{
+					__try
+					{
+
+						offset = (UINT_PTR)(startaddress)-(UINT_PTR)viewBase.QuadPart;
+
+						if (offset + towrite > length)
+						{
+							DbgPrint("Too small map");
+						}
+						else
+						{
+							RtlCopyMemory(&memoryview[offset], input, towrite);
+						}
+
+						ZwUnmapViewOfSection(NtCurrentProcess(), memoryview);
+					}
+					__except (1)
+					{
+						DbgPrint("Failure mapping physical memory");
+					}
+				}
+			}
+			else
+			{
+				DbgPrint("WritePhysicalMemory error:ntStatus=%x", ntStatus);
+			}
+
+			ZwClose(physmem);
+		};
+	}
+	__except (1)
+	{
+		DbgPrint("Error while writing physical memory\n");
+	}
+
+	MmUnlockPages(inputMDL);
+	IoFreeMdl(inputMDL);
+
 	return ntStatus;
 }
 
