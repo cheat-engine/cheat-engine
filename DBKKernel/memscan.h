@@ -67,6 +67,7 @@ BOOLEAN FirstScan(PEPROCESS ActivePEPROCESS, DWORD start,DWORD stop,BYTE vartype
 #endif
 
 NTSTATUS ReadPhysicalMemory(char *startaddress, UINT_PTR bytestoread, void *output);
+BOOLEAN IsValidPhysicalRange(UINT64 address, UINT64 size);
 BOOLEAN ReadProcessMemory(DWORD PID,PEPROCESS PEProcess,PVOID Address,DWORD Size, PVOID Buffer);
 BOOLEAN WriteProcessMemory(DWORD PID,PEPROCESS PEProcess,PVOID Address,DWORD Size, PVOID Buffer);
 BOOLEAN IsAddressSafe(UINT_PTR StartAddress);

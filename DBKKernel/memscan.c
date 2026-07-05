@@ -269,6 +269,11 @@ BOOLEAN WriteProcessMemory(DWORD PID,PEPROCESS PEProcess,PVOID Address,DWORD Siz
 	PEPROCESS selectedprocess=PEProcess;
 	KAPC_STATE apc_state;
 	NTSTATUS ntStatus=STATUS_UNSUCCESSFUL;
+
+    if (Address == NULL)
+	{
+		return FALSE;
+	}
 		
 	if (selectedprocess==NULL)
 	{
@@ -384,6 +389,11 @@ BOOLEAN ReadProcessMemory(DWORD PID,PEPROCESS PEProcess,PVOID Address,DWORD Size
 	//KAPC_STATE apc_state;
 	NTSTATUS ntStatus=STATUS_UNSUCCESSFUL;
 
+    if (Address == NULL)
+	{
+		return FALSE;
+	}
+
 	if (PEProcess==NULL)
 	{
 		if (!NT_SUCCESS(PsLookupProcessByProcessId((PVOID)(UINT_PTR)PID,&selectedprocess)))
@@ -492,6 +502,33 @@ UINT64 getMaxPhysAddress(void)
 	return maxPhysAddress;
 }
 
+PPHYSICAL_MEMORY_RANGE cachedPhysicalMemoryRanges = NULL;
+
+//Returns TRUE only if [address, address+size) lies entirely within a range MmGetPhysicalMemoryRanges() reports as real, populated RAM.
+//\Device\PhysicalMemory happily maps addresses that fall in PCI/MMIO holes or other unbacked regions (STATUS_SUCCESS from
+//ZwMapViewOfSection), but touching the resulting view then faults with an access violation that can escape local SEH.
+BOOLEAN IsValidPhysicalRange(UINT64 address, UINT64 size)
+{
+	int i;
+
+	if (cachedPhysicalMemoryRanges == NULL)
+		cachedPhysicalMemoryRanges = MmGetPhysicalMemoryRanges();
+
+	if (cachedPhysicalMemoryRanges == NULL)
+		return FALSE; //couldn't get the map, so don't trust the address
+
+	for (i = 0; cachedPhysicalMemoryRanges[i].NumberOfBytes.QuadPart || cachedPhysicalMemoryRanges[i].BaseAddress.QuadPart; i++)
+	{
+		UINT64 rangeStart = (UINT64)cachedPhysicalMemoryRanges[i].BaseAddress.QuadPart;
+		UINT64 rangeEnd = rangeStart + (UINT64)cachedPhysicalMemoryRanges[i].NumberOfBytes.QuadPart;
+
+		if ((address >= rangeStart) && (address + size <= rangeEnd))
+			return TRUE;
+	}
+
+	return FALSE;
+}
+
 
 NTSTATUS ReadPhysicalMemory(char *startaddress, UINT_PTR bytestoread, void *output)
 {
@@ -511,6 +548,13 @@ NTSTATUS ReadPhysicalMemory(char *startaddress, UINT_PTR bytestoread, void *outp
 		return ntStatus;
 	}
 	
+
+	if (!IsValidPhysicalRange((UINT64)startaddress, (UINT64)bytestoread))
+	{
+		//DbgPrint("ReadPhysicalMemory: %p-%p is not backed by real RAM, refusing to map\n", startaddress, (UINT64)startaddress+bytestoread);
+		return ntStatus;
+	}
+
 	outputMDL = IoAllocateMdl(output, (ULONG)bytestoread, FALSE, FALSE, NULL);
 	__try
 	{
