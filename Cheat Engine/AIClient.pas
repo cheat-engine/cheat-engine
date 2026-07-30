@@ -60,6 +60,10 @@ type
     // a full success; then (and only then) appends the user+assistant turns.
     function SendOpenAI(AProvider: TAIProvider; const AModel, APrompt: UTF8String;
       out AReply, AErrorText: UTF8String): Boolean;
+    // Same transactional/redaction/status contract as SendOpenAI, retargeted to
+    // the Anthropic Messages API (/v1/messages, x-api-key + anthropic-version).
+    function SendAnthropic(AProvider: TAIProvider; const AModel, APrompt: UTF8String;
+      out AReply, AErrorText: UTF8String): Boolean;
     property History: TAIHistory read FHistory;
     {$IFDEF AICLIENT_TEST}
     property Transport: TAITransportFunc read FTransport write FTransport;
@@ -69,7 +73,7 @@ type
 implementation
 
 uses
-  AIOpenAIAdapter;
+  AIOpenAIAdapter, AIAnthropicAdapter;
 
 { TAIHistory }
 
@@ -210,6 +214,105 @@ begin
 
       // Parse first; only a good reply is allowed to mutate history.
       if not ParseOpenAIResponse(resp, reply, AErrorText) then
+        Exit;                              // history unchanged; AErrorText from parser
+
+      // Full success: commit the exchange, exactly once.
+      FHistory.AppendExchange(APrompt, reply);
+      AReply := reply;
+      Result := True;
+    except
+      on E: Exception do
+      begin
+        AReply := '';
+        AErrorText := 'Send failed: ' + E.Message;
+        Result := False;
+      end;
+    end;
+  finally
+    headers.Free;
+  end;
+
+  finally
+    // One finalization point: never let the exact nonblank key survive in the error.
+    if (not Result) and (apiKey <> '') then
+      AErrorText := StringReplace(AErrorText, apiKey, '[redacted]', [rfReplaceAll]);
+  end;
+end;
+
+// Anthropic sibling of SendOpenAI. Identical transactional/status/redaction
+// invariants; only the protocol gate, endpoint suffix, headers, and adapter
+// pair differ. The key rides ONLY in the x-api-key header (no Authorization).
+function TAIClient.SendAnthropic(AProvider: TAIProvider; const AModel, APrompt: UTF8String;
+  out AReply, AErrorText: UTF8String): Boolean;
+var
+  vErr: string;   // matches AIConfig.Validate's out param type exactly
+  endpoint, body, resp, reply, apiKey: UTF8String;
+  headers: TStrings;
+  status: LongWord;
+  transportOK: boolean;
+begin
+  Result := False;
+  AReply := '';
+  AErrorText := '';
+
+  // --- Validation (no history touch, no allocation yet) -------------------
+  if AProvider = nil then
+  begin AErrorText := 'No provider selected'; Exit; end;
+
+  // Provider is known: from here on, scrub the exact nonblank key from any error
+  // text on the way out, regardless of which failure path produced it.
+  apiKey := AProvider.APIKey;
+  try
+
+  if AProvider.Protocol <> apAnthropic then
+  begin AErrorText := 'Provider protocol is not Anthropic'; Exit; end;
+  if not AProvider.Validate(vErr) then     // AIConfig errors never contain the API key
+  begin AErrorText := vErr; Exit; end;
+  if not ModelListed(AProvider.Models, AModel) then
+  begin AErrorText := 'Selected model is not in the provider''s model list'; Exit; end;
+  if Trim(APrompt) = '' then
+  begin AErrorText := 'Prompt must not be blank'; Exit; end;
+
+  // Endpoint: strip trailing slashes off a LOCAL copy (never mutate the provider).
+  endpoint := Trim(AProvider.BaseURL);
+  while (endpoint <> '') and (endpoint[Length(endpoint)] = '/') do
+    SetLength(endpoint, Length(endpoint) - 1);
+  endpoint := endpoint + '/v1/messages';
+
+  // Body for ONLY the current prompt in this slice.
+  if not BuildAnthropicRequest(AModel, APrompt, body, AErrorText) then
+    Exit;                                  // BuildAnthropicRequest set AErrorText
+
+  headers := TStringList.Create;
+  try
+    try
+      // Anthropic auth: x-api-key + version, and explicitly NO Authorization.
+      headers.Add('x-api-key: ' + AProvider.APIKey);
+      headers.Add('anthropic-version: 2023-06-01');
+      headers.Add('Content-Type: application/json');
+
+      {$IFDEF AICLIENT_TEST}
+      if not Assigned(FTransport) then
+      begin AErrorText := 'No transport injected'; Exit; end;
+      status := 0; resp := '';
+      transportOK := FTransport(endpoint, headers, body, LongWord(AProvider.TimeoutMS),
+        status, resp, AErrorText);
+      {$ELSE}
+      // Real WinHTTP wiring lands in a later slice.
+      transportOK := False;
+      AErrorText := 'AI transport is not wired in this build';
+      {$ENDIF}
+
+      if not transportOK then
+        Exit;                              // history unchanged; AErrorText from transport
+
+      // Status gate: reject non-2xx before parsing/commit; report only the numeric
+      // status (never the body — it may echo the key).
+      if (status < 200) or (status > 299) then
+      begin AErrorText := 'AI request failed with HTTP status ' + IntToStr(status); Exit; end;
+
+      // Parse first; only a good reply is allowed to mutate history.
+      if not ParseAnthropicResponse(resp, reply, AErrorText) then
         Exit;                              // history unchanged; AErrorText from parser
 
       // Full success: commit the exchange, exactly once.
