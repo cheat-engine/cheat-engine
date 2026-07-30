@@ -12,10 +12,9 @@ unit AIClient;
 // appended together, exactly once, and never before success.
 //
 // The transport is injected ONLY under -dAICLIENT_TEST (a fake in unit tests). In a
-// non-test build SendOpenAI is wired to the real WinHTTP transport (PostJSON), while
-// SendAnthropic stays intentionally unwired (returns an explicit error) until a later
-// slice. This layer never copies the API key into ErrorText — the key rides only in
-// the outbound Authorization header.
+// non-test build both SendOpenAI and SendAnthropic are wired to the real WinHTTP
+// transport (PostJSON). This layer never copies the API key into ErrorText — the key
+// rides only in the outbound Authorization header.
 
 interface
 
@@ -299,12 +298,9 @@ begin
       transportOK := FTransport(endpoint, headers, body, LongWord(AProvider.TimeoutMS),
         status, resp, AErrorText);
       {$ELSE}
-      // Anthropic WinHTTP wiring lands in a later slice. Initialize the out-scoped
-      // status/resp so the release compiler sees no uninitialized-use warnings; the
-      // transport is deliberately not called here.
       status := 0; resp := '';
-      transportOK := False;
-      AErrorText := 'AI transport is not wired in this build';
+      transportOK := PostJSON(endpoint, headers, body, LongWord(AProvider.TimeoutMS),
+        status, resp, AErrorText);
       {$ENDIF}
 
       if not transportOK then
