@@ -59,6 +59,20 @@ const
 
 implementation
 
+{$IFNDEF AIHTTP_TEST}
+// Release builds don't export the test surface, but the transport implementation
+// still needs this record. Under AIHTTP_TEST the interface already declares it, so
+// guard here to keep exactly one definition per build.
+type
+  TParsedURL = record
+    Scheme: UTF8String;   // 'http' | 'https'
+    Host:   UTF8String;   // IPv6 literals have brackets stripped ('::1')
+    Path:   UTF8String;   // request target: path plus query, never empty ('/')
+    Port:   Word;
+    Secure: Boolean;
+  end;
+{$ENDIF}
+
 const
   MAX_RESPONSE  = 8 * 1024 * 1024;   // 8 MiB
   MIN_TIMEOUT   = 5000;

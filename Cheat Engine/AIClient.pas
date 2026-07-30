@@ -11,10 +11,11 @@ unit AIClient;
 // consistent (Reply empty, ErrorText set). The user turn and assistant turn are
 // appended together, exactly once, and never before success.
 //
-// The transport is injected ONLY under -dAICLIENT_TEST (a fake in unit tests). A
-// non-test build has no wired transport yet and returns an explicit error; real
-// WinHTTP integration is a later slice. This layer never copies the API key into
-// ErrorText — the key rides only in the outbound Authorization header.
+// The transport is injected ONLY under -dAICLIENT_TEST (a fake in unit tests). In a
+// non-test build SendOpenAI is wired to the real WinHTTP transport (PostJSON), while
+// SendAnthropic stays intentionally unwired (returns an explicit error) until a later
+// slice. This layer never copies the API key into ErrorText — the key rides only in
+// the outbound Authorization header.
 
 interface
 
@@ -73,7 +74,7 @@ type
 implementation
 
 uses
-  AIOpenAIAdapter, AIAnthropicAdapter;
+  AIOpenAIAdapter, AIAnthropicAdapter, AIHttpClient;
 
 { TAIHistory }
 
@@ -198,9 +199,9 @@ begin
       transportOK := FTransport(endpoint, headers, body, LongWord(AProvider.TimeoutMS),
         status, resp, AErrorText);
       {$ELSE}
-      // Real WinHTTP wiring lands in a later slice.
-      transportOK := False;
-      AErrorText := 'AI transport is not wired in this build';
+      status := 0; resp := '';
+      transportOK := PostJSON(endpoint, headers, body, LongWord(AProvider.TimeoutMS),
+        status, resp, AErrorText);
       {$ENDIF}
 
       if not transportOK then
@@ -298,7 +299,10 @@ begin
       transportOK := FTransport(endpoint, headers, body, LongWord(AProvider.TimeoutMS),
         status, resp, AErrorText);
       {$ELSE}
-      // Real WinHTTP wiring lands in a later slice.
+      // Anthropic WinHTTP wiring lands in a later slice. Initialize the out-scoped
+      // status/resp so the release compiler sees no uninitialized-use warnings; the
+      // transport is deliberately not called here.
+      status := 0; resp := '';
       transportOK := False;
       AErrorText := 'AI transport is not wired in this build';
       {$ENDIF}
