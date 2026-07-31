@@ -2461,6 +2461,10 @@ object MainForm: TMainForm
         Caption = 'AI Settings...'
         OnClick = miAISettingsClick
       end
+      object miAIChat: TMenuItem
+        Caption = 'AI Chat...'
+        OnClick = miAIChatClick
+      end
     end
     object Process1: TMenuItem
       Caption = '&Process'

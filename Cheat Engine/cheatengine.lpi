@@ -825,7 +825,7 @@
         <PackageName Value="LCL"/>
       </Item9>
     </RequiredPackages>
-    <Units Count="434">
+    <Units Count="437">
       <Unit0>
         <Filename Value="cheatengine.lpr"/>
         <IsPartOfProject Value="True"/>
@@ -3107,6 +3107,21 @@
         <Filename Value="AISettingsDialog.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit433>
+      <Unit434>
+        <Filename Value="AIChatSession.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit434>
+      <Unit435>
+        <Filename Value="AIChatSendWorker.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit435>
+      <Unit436>
+        <Filename Value="frmAIChatUnit.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmAIChat"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit436>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
