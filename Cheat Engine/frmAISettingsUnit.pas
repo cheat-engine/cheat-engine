@@ -11,7 +11,7 @@ unit frmAISettingsUnit;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, AIConfig;
+  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, AIConfig, AIClient;
 
 type
 
@@ -53,6 +53,7 @@ type
     procedure ProvidersSelectionChange(Sender: TObject; User: boolean);
   private
     FSettings: TAISettings;   // owned working clone; freed with the form
+    FClient: TAIClient;       // owned per-form chat client; freed with the form
     FPublishedSettings: TAISettings; // owned successful save clone until taken
     FCurrentIndex: integer;   // provider currently mirrored into the editor, or -1
     FSaveFileName: string;
@@ -69,11 +70,21 @@ type
     procedure LoadSettings(const Source: TAISettings);
     function TrySaveToFile(const FileName: string; out PublishedSettings: TAISettings;
       out Error: string): boolean;
+    // Synchronously test the current provider: flush the editor, resolve the model,
+    // and send a fixed prompt through the form-owned client. True => ResultText is
+    // the reply; False => ResultText is a nonblank, key-safe error. No UI/modal/
+    // persistence state is touched; the caller's source is never mutated.
+    function TryTestCurrentConnection(out ResultText: UTF8String): boolean;
     function TakeSavedSettings: TAISettings;
     // Read-only: the form retains ownership; callers must not free or mutate it.
     property WorkingSettings: TAISettings read FSettings;
     property SaveFileName: string read FSaveFileName write FSaveFileName;
     property LastSaveError: string read FLastSaveError;
+    {$IFDEF AICLIENT_TEST}
+    // Read-only: the form owns and frees this client. Exposed only so tests can
+    // assert ownership and (later) inject a fake Transport.
+    property TestClient: TAIClient read FClient;
+    {$ENDIF}
   end;
 
 implementation
@@ -96,7 +107,13 @@ end;
 constructor TfrmAISettings.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  FSaveFileName := AIConfigStore_DefaultFileName;
+  FClient := TAIClient.Create;   // per-form owned client; freed in Destroy
+  try
+    FSaveFileName := AIConfigStore_DefaultFileName;
+  except
+    FreeAndNil(FClient);         // later init failed: don't leak the client
+    raise;
+  end;
 end;
 
 function TfrmAISettings.EffectiveSaveFileName: string;
@@ -145,8 +162,9 @@ end;
 
 destructor TfrmAISettings.Destroy;
 begin
-  FPublishedSettings.Free;
-  FSettings.Free;
+  FreeAndNil(FClient);
+  FreeAndNil(FPublishedSettings);
+  FreeAndNil(FSettings);
   inherited Destroy;
 end;
 
@@ -237,6 +255,49 @@ begin
   end;
   if (not Result) and (Error = '') then
     Error := 'Save failed';
+end;
+
+function TfrmAISettings.TryTestCurrentConnection(out ResultText: UTF8String): boolean;
+const FixedPrompt = 'Reply with OK.';
+var p: TAIProvider; model, reply, err: UTF8String;
+begin
+  Result := False;
+  ResultText := '';
+  try
+    if (FSettings = nil) or (FClient = nil) then
+    begin ResultText := 'Settings are not loaded'; Exit; end;
+    if (FCurrentIndex < 0) or (FCurrentIndex >= FSettings.Count) then
+    begin ResultText := 'No provider is selected'; Exit; end;
+
+    // Commit the editor into the current provider so the test uses live edits.
+    FlushControlsToProvider(FCurrentIndex);
+    p := FSettings.Providers[FCurrentIndex];
+
+    // Model = the exact selected combo item, else the provider's default. Existence
+    // and non-blankness are enforced by FClient.Send (delegated validation).
+    if (cmbDefaultModel.ItemIndex >= 0)
+       and (cmbDefaultModel.ItemIndex < cmbDefaultModel.Items.Count) then
+      model := cmbDefaultModel.Items[cmbDefaultModel.ItemIndex]
+    else
+      model := p.DefaultModel;
+
+    if FClient.Send(p, model, FixedPrompt, reply, err) then
+    begin
+      ResultText := reply;
+      Result := True;
+    end
+    else
+    begin
+      ResultText := err;
+      if Trim(ResultText) = '' then ResultText := 'Connection test failed';
+    end;
+  except
+    on E: Exception do
+    begin
+      Result := False;
+      ResultText := 'Connection test failed';   // never leak an exception message
+    end;
+  end;
 end;
 
 // Fired when the provider selection changes. Flush the outgoing provider's edits
