@@ -242,6 +242,7 @@ object frmAISettings: TfrmAISettings
       Anchors = [akRight, akBottom]
       Caption = 'Save'
       Default = True
+      OnClick = btnSaveClick
       TabOrder = 12
     end
   end

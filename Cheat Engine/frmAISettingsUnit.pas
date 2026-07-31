@@ -43,6 +43,7 @@ type
     btnTestConnection: TButton;
     btnCancel: TButton;
     btnSave: TButton;
+    procedure btnSaveClick(Sender: TObject);
     procedure cbShowKeyChange(Sender: TObject);
     procedure btnCancelClick(Sender: TObject);
     procedure btnAddProviderClick(Sender: TObject);
@@ -52,19 +53,27 @@ type
     procedure ProvidersSelectionChange(Sender: TObject; User: boolean);
   private
     FSettings: TAISettings;   // owned working clone; freed with the form
+    FPublishedSettings: TAISettings; // owned successful save clone until taken
     FCurrentIndex: integer;   // provider currently mirrored into the editor, or -1
+    FSaveFileName: string;
+    FLastSaveError: string;
+    function EffectiveSaveFileName: string;
     procedure LoadProviderIntoControls(Index: integer);
     procedure FlushControlsToProvider(Index: integer);
     procedure ClearEditor;
   public
+    constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
     // Take a private clone of Source (nil => an empty owned clone) and bind the
     // editor to it. Safe to call more than once; the previous clone is freed.
     procedure LoadSettings(const Source: TAISettings);
     function TrySaveToFile(const FileName: string; out PublishedSettings: TAISettings;
       out Error: string): boolean;
+    function TakeSavedSettings: TAISettings;
     // Read-only: the form retains ownership; callers must not free or mutate it.
     property WorkingSettings: TAISettings read FSettings;
+    property SaveFileName: string read FSaveFileName write FSaveFileName;
+    property LastSaveError: string read FLastSaveError;
   end;
 
 implementation
@@ -82,6 +91,40 @@ begin
   Result := -1;
   for i := 0 to Items.Count - 1 do
     if Items[i] = Value then Exit(i);
+end;
+
+constructor TfrmAISettings.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FSaveFileName := AIConfigStore_DefaultFileName;
+end;
+
+function TfrmAISettings.EffectiveSaveFileName: string;
+begin
+  Result := FSaveFileName;
+  if Trim(Result) = '' then
+    Result := AIConfigStore_DefaultFileName;
+end;
+
+procedure TfrmAISettings.btnSaveClick(Sender: TObject);
+var published: TAISettings; err: string;
+begin
+  published := nil;
+  FreeAndNil(FPublishedSettings);
+  FLastSaveError := '';
+  if TrySaveToFile(EffectiveSaveFileName, published, err) then
+  begin
+    FPublishedSettings.Free;
+    FPublishedSettings := published;
+    published := nil;
+    ModalResult := mrOk;
+  end
+  else
+  begin
+    published.Free;
+    FLastSaveError := err;
+    ModalResult := mrNone;
+  end;
 end;
 
 procedure TfrmAISettings.cbShowKeyChange(Sender: TObject);
@@ -102,8 +145,15 @@ end;
 
 destructor TfrmAISettings.Destroy;
 begin
+  FPublishedSettings.Free;
   FSettings.Free;
   inherited Destroy;
+end;
+
+function TfrmAISettings.TakeSavedSettings: TAISettings;
+begin
+  Result := FPublishedSettings;
+  FPublishedSettings := nil;
 end;
 
 procedure TfrmAISettings.LoadSettings(const Source: TAISettings);
