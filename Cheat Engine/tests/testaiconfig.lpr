@@ -292,6 +292,40 @@ begin
   finally a.Free; end;
 end;
 
+procedure TestProviderCloneExceptionSafety;
+var a, b: TAIProvider; baseline: integer; raised: boolean; err: string;
+begin
+  writeln('TestProviderCloneExceptionSafety');
+  a := MakeValidProvider;
+  b := nil;
+  try
+    baseline := AIConfigTestLiveCloneAllocations;
+    raised := False;
+    AIConfigTestSetCloneFailureCountdown(1);
+    try
+      b := a.Clone;
+    except
+      on E: Exception do
+        raised := E.Message = 'AICONFIG_TEST clone fault';
+    end;
+    AIConfigTestSetCloneFailureCountdown(0);
+    Check(raised, 'provider clone fault raised after clone allocation');
+    Check(AIConfigTestLiveCloneAllocations = baseline, 'provider clone allocation cleaned after fault');
+    Check((a.Name = 'OpenAI') and (a.Models.Count = 2) and a.Validate(err), 'source provider unchanged and usable after clone fault');
+
+    b := a.Clone;
+    try
+      Check((b <> nil) and (b.ID = a.ID) and (b.Models.Count = a.Models.Count), 'provider clone succeeds after fault hook reset');
+    finally
+      FreeAndNil(b);
+    end;
+    Check(AIConfigTestLiveCloneAllocations = baseline, 'normal provider clone freed back to baseline');
+  finally
+    AIConfigTestSetCloneFailureCountdown(0);
+    a.Free;
+  end;
+end;
+
 procedure TestSettingsOwnershipAndClone;
 var s, c: TAISettings; err: string; id0: string;
 begin
@@ -336,6 +370,47 @@ begin
   Check(True, 'settings destroyed without error');
 end;
 
+procedure TestSettingsCloneExceptionSafety;
+var s, c: TAISettings; baseline: integer; raised: boolean; err, id0, id1: string;
+begin
+  writeln('TestSettingsCloneExceptionSafety');
+  s := TAISettings.Create;
+  c := nil;
+  try
+    s.AddProvider(MakeValidProvider);
+    s.AddProvider(MakeValidProvider).Name := 'Second';
+    id0 := s.Providers[0].ID;
+    id1 := s.Providers[1].ID;
+    s.ActiveProviderID := id0;
+    baseline := AIConfigTestLiveCloneAllocations;
+    raised := False;
+    AIConfigTestSetCloneFailureCountdown(3);
+    try
+      c := s.Clone;
+    except
+      on E: Exception do
+        raised := E.Message = 'AICONFIG_TEST clone fault';
+    end;
+    AIConfigTestSetCloneFailureCountdown(0);
+    Check(raised, 'settings clone fault raised after first provider was added');
+    Check(AIConfigTestLiveCloneAllocations = baseline, 'settings clone allocations cleaned after fault');
+    Check((s.Count = 2) and (s.Providers[0].ID = id0) and (s.Providers[1].ID = id1) and
+      (s.ActiveProviderID = id0) and s.Validate(err), 'source settings unchanged and usable after clone fault');
+
+    c := s.Clone;
+    try
+      Check((c <> nil) and (c.Count = 2) and (c.ActiveProviderID = id0) and
+        (c.Providers[0].ID = id0) and (c.Providers[1].ID = id1), 'settings clone succeeds after fault hook reset');
+    finally
+      FreeAndNil(c);
+    end;
+    Check(AIConfigTestLiveCloneAllocations = baseline, 'normal settings clone freed back to baseline');
+  finally
+    AIConfigTestSetCloneFailureCountdown(0);
+    s.Free;
+  end;
+end;
+
 procedure TestProtocolRoundTrip;
 var p: TAIProtocol;
 begin
@@ -358,7 +433,9 @@ begin
   TestSchemeRules;
   TestTrailingSlashNormalization;
   TestCloneIsolation;
+  TestProviderCloneExceptionSafety;
   TestSettingsOwnershipAndClone;
+  TestSettingsCloneExceptionSafety;
   TestProtocolRoundTrip;
   writeln;
   if Failures = 0 then

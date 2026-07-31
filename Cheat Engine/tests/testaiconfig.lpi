@@ -35,5 +35,8 @@
         <SyntaxMode Value="ObjFPC"/>
       </SyntaxOptions>
     </Parsing>
+    <Other>
+      <CustomOptions Value="-dAICONFIG_TEST"/>
+    </Other>
   </CompilerOptions>
 </CONFIG>

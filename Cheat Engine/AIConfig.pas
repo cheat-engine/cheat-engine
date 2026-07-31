@@ -18,6 +18,9 @@ type
   private
     FModels: TStringList;
     FID: string;
+    {$ifdef AICONFIG_TEST}
+    FTestCloneAllocation: boolean;
+    {$endif}
   public
     Name: string;
     Protocol: TAIProtocol;
@@ -40,6 +43,9 @@ type
   TAISettings = class
   private
     FProviders: TFPList;
+    {$ifdef AICONFIG_TEST}
+    FTestCloneAllocation: boolean;
+    {$endif}
     function GetProvider(Index: integer): TAIProvider;
   public
     ActiveProviderID: string;   // references TAIProvider.ID, not the mutable Name
@@ -58,6 +64,10 @@ type
 
 function ProtocolToStr(P: TAIProtocol): string;
 function StrToProtocol(const S: string; out P: TAIProtocol): boolean;
+{$ifdef AICONFIG_TEST}
+procedure AIConfigTestSetCloneFailureCountdown(ACountdown: integer);
+function AIConfigTestLiveCloneAllocations: integer;
+{$endif}
 
 implementation
 
@@ -65,6 +75,39 @@ const
   DefaultTimeoutMS = 30000;
   MinTimeoutMS = 5000;      // 5 seconds
   MaxTimeoutMS = 300000;    // 300 seconds
+
+{$ifdef AICONFIG_TEST}
+var
+  TestCloneFailureCountdown: integer = 0;
+  TestLiveCloneAllocations: integer = 0;
+
+procedure AIConfigTestSetCloneFailureCountdown(ACountdown: integer);
+begin
+  TestCloneFailureCountdown := ACountdown;
+end;
+
+function AIConfigTestLiveCloneAllocations: integer;
+begin
+  Result := TestLiveCloneAllocations;
+end;
+
+procedure AIConfigTestMarkCloneAllocation(AObject: TObject);
+begin
+  Inc(TestLiveCloneAllocations);
+  if AObject is TAIProvider then
+    TAIProvider(AObject).FTestCloneAllocation := True
+  else if AObject is TAISettings then
+    TAISettings(AObject).FTestCloneAllocation := True;
+end;
+
+procedure AIConfigTestCloneFault;
+begin
+  if TestCloneFailureCountdown <= 0 then Exit;
+  Dec(TestCloneFailureCountdown);
+  if TestCloneFailureCountdown = 0 then
+    raise Exception.Create('AICONFIG_TEST clone fault');
+end;
+{$endif}
 
 function NewGuidString: string;
 var g: TGUID;
@@ -180,20 +223,35 @@ end;
 destructor TAIProvider.Destroy;
 begin
   FModels.Free;
+  {$ifdef AICONFIG_TEST}
+  if FTestCloneAllocation then
+    Dec(TestLiveCloneAllocations);
+  {$endif}
   inherited Destroy;
 end;
 
 function TAIProvider.Clone: TAIProvider;
 begin
   Result := TAIProvider.Create;
-  Result.FID := FID;                 // preserve stable identity
-  Result.Name := Name;
-  Result.Protocol := Protocol;
-  Result.BaseURL := BaseURL;
-  Result.APIKey := APIKey;
-  Result.DefaultModel := DefaultModel;
-  Result.TimeoutMS := TimeoutMS;
-  Result.FModels.Assign(FModels);   // deep copy into the clone's own list
+  {$ifdef AICONFIG_TEST}
+  AIConfigTestMarkCloneAllocation(Result);
+  {$endif}
+  try
+    {$ifdef AICONFIG_TEST}
+    AIConfigTestCloneFault;
+    {$endif}
+    Result.FID := FID;                 // preserve stable identity
+    Result.Name := Name;
+    Result.Protocol := Protocol;
+    Result.BaseURL := BaseURL;
+    Result.APIKey := APIKey;
+    Result.DefaultModel := DefaultModel;
+    Result.TimeoutMS := TimeoutMS;
+    Result.FModels.Assign(FModels);   // deep copy into the clone's own list
+  except
+    FreeAndNil(Result);
+    raise;
+  end;
 end;
 
 procedure TAIProvider.Normalize;
@@ -288,6 +346,10 @@ destructor TAISettings.Destroy;
 begin
   Clear;
   FProviders.Free;
+  {$ifdef AICONFIG_TEST}
+  if FTestCloneAllocation then
+    Dec(TestLiveCloneAllocations);
+  {$endif}
   inherited Destroy;
 end;
 
@@ -348,9 +410,25 @@ function TAISettings.Clone: TAISettings;
 var i: integer;
 begin
   Result := TAISettings.Create;
-  Result.ActiveProviderID := ActiveProviderID;
-  for i := 0 to FProviders.Count - 1 do
-    Result.AddProvider(TAIProvider(FProviders[i]).Clone);
+  {$ifdef AICONFIG_TEST}
+  AIConfigTestMarkCloneAllocation(Result);
+  {$endif}
+  try
+    {$ifdef AICONFIG_TEST}
+    AIConfigTestCloneFault;
+    {$endif}
+    Result.ActiveProviderID := ActiveProviderID;
+    for i := 0 to FProviders.Count - 1 do
+    begin
+      Result.AddProvider(TAIProvider(FProviders[i]).Clone);
+      {$ifdef AICONFIG_TEST}
+      AIConfigTestCloneFault;
+      {$endif}
+    end;
+  except
+    FreeAndNil(Result);
+    raise;
+  end;
 end;
 
 function TAISettings.Validate(out Error: string): boolean;

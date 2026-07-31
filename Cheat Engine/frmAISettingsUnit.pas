@@ -61,11 +61,16 @@ type
     // Take a private clone of Source (nil => an empty owned clone) and bind the
     // editor to it. Safe to call more than once; the previous clone is freed.
     procedure LoadSettings(const Source: TAISettings);
+    function TrySaveToFile(const FileName: string; out PublishedSettings: TAISettings;
+      out Error: string): boolean;
     // Read-only: the form retains ownership; callers must not free or mutate it.
     property WorkingSettings: TAISettings read FSettings;
   end;
 
 implementation
+
+uses
+  AIConfigStore;
 
 {$R *.lfm}
 
@@ -144,6 +149,44 @@ begin
   if idx < 0 then idx := 0;
   lbProviders.ItemIndex := idx;
   LoadProviderIntoControls(idx);
+end;
+
+function TfrmAISettings.TrySaveToFile(const FileName: string;
+  out PublishedSettings: TAISettings; out Error: string): boolean;
+var candidate: TAISettings;
+begin
+  Result := False;
+  PublishedSettings := nil;
+  Error := '';
+  candidate := nil;
+  try
+    if FSettings = nil then
+    begin Error := 'Settings are not loaded'; Exit; end;
+    if Trim(FileName) = '' then
+    begin Error := 'File name is required'; Exit; end;
+
+    FlushControlsToProvider(FCurrentIndex);
+    candidate := FSettings.Clone;
+    try
+      if not candidate.Validate(Error) then Exit;
+      if not AIConfigStore_Save(candidate, FileName, Error) then
+      begin
+        if Error = '' then Error := 'Save failed';
+        Exit;
+      end;
+
+      PublishedSettings := candidate;
+      candidate := nil;
+      Result := True;
+    finally
+      candidate.Free;
+    end;
+  except
+    on E: Exception do
+      Error := E.Message;
+  end;
+  if (not Result) and (Error = '') then
+    Error := 'Save failed';
 end;
 
 // Fired when the provider selection changes. Flush the outgoing provider's edits
