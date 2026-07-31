@@ -558,6 +558,7 @@ type
     Save1: TMenuItem;
     Load1: TMenuItem;
     Settings1: TMenuItem;
+    miAISettings: TMenuItem;
     N6: TMenuItem;
     a1: TMenuItem;
     b1: TMenuItem;
@@ -730,6 +731,7 @@ type
     procedure ccpmenuPopup(Sender: TObject);
     procedure Splitter1Moved(Sender: TObject);
     procedure SettingsClick(Sender: TObject);
+    procedure miAISettingsClick(Sender: TObject);
     procedure cbCaseSensitiveClick(Sender: TObject);
     procedure LogoMouseDown(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: integer);
@@ -1124,7 +1126,7 @@ uses cefuncproc, MainUnit2, ProcessWindowUnit, MemoryBrowserFormUnit, TypePopup,
   multilineinputqueryunit {$ifdef windows},winsapi{$endif} ,LuaClass, Filehandler{$ifdef windows}, feces{$endif}
   {$ifdef windows},frmDBVMWatchConfigUnit, frmDotNetObjectListUnit{$endif} ,ceregistry ,UnexpectedExceptionsHelper
   ,frmFoundlistPreferencesUnit, fontSaveLoadRegistry{$ifdef windows}, cheatecoins{$endif},strutils, iptlogdisplay,
-  libcepack, symbolsync;
+  libcepack, symbolsync, AIConfigStore, AIAppSettings, AISettingsDialog;
 
 resourcestring
   rsInvalidStartAddress = 'Invalid start address: %s';
@@ -5926,6 +5928,13 @@ begin
 end;
 
 
+procedure InitializeAISettings;
+var
+  Error: string;
+begin
+  AIAppSettingsInitialize(CheatEngineDir + AIConfigStore_DefaultFileName, Error);
+end;
+
 procedure TMainForm.FormCreate(Sender: TObject);
 var
   tokenhandle: thandle;
@@ -7291,6 +7300,7 @@ begin
       foundlist3.width:=foundlist3.width-(foundlist3.width-pnlScanValueOptions.left)-2;
   end;
 
+  InitializeAISettings;
 
 end;
 
@@ -9155,6 +9165,11 @@ begin
   cbHexadecimal.Checked := cbcasesensitive.Checked;
 end;
 
+procedure TMainForm.miAISettingsClick(Sender: TObject);
+begin
+  ShowAISettingsDialog(Self, CheatEngineDir + AIConfigStore_DefaultFileName);
+end;
+
 procedure TMainForm.LogoMouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: integer);
 begin
@@ -10814,6 +10829,7 @@ var
   x: array of integer;
   reg: tregistry;
 begin
+  AIAppSettingsFinalize;
 
 
   if flashprocessbutton<>nil then

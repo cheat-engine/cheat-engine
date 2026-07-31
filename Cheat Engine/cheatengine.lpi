@@ -825,7 +825,7 @@
         <PackageName Value="LCL"/>
       </Item9>
     </RequiredPackages>
-    <Units Count="424">
+    <Units Count="434">
       <Unit0>
         <Filename Value="cheatengine.lpr"/>
         <IsPartOfProject Value="True"/>
@@ -3064,6 +3064,49 @@
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
       </Unit423>
+      <Unit424>
+        <Filename Value="AIConfig.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit424>
+      <Unit425>
+        <Filename Value="AIConfigStore.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit425>
+      <Unit426>
+        <Filename Value="AIHttpClient.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit426>
+      <Unit427>
+        <Filename Value="AIOpenAIAdapter.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit427>
+      <Unit428>
+        <Filename Value="AIAnthropicAdapter.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit428>
+      <Unit429>
+        <Filename Value="AIClient.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit429>
+      <Unit430>
+        <Filename Value="AIConnectionTestWorker.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit430>
+      <Unit431>
+        <Filename Value="frmAISettingsUnit.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmAISettings"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit431>
+      <Unit432>
+        <Filename Value="AIAppSettings.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit432>
+      <Unit433>
+        <Filename Value="AISettingsDialog.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit433>
     </Units>
   </ProjectOptions>
   <CompilerOptions>

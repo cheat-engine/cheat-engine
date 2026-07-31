@@ -2457,6 +2457,10 @@ object MainForm: TMainForm
         ImageIndex = 2
         OnClick = SettingsClick
       end
+      object miAISettings: TMenuItem
+        Caption = 'AI Settings...'
+        OnClick = miAISettingsClick
+      end
     end
     object Process1: TMenuItem
       Caption = '&Process'
