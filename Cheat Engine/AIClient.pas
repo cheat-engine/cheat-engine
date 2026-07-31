@@ -64,6 +64,11 @@ type
     // the Anthropic Messages API (/v1/messages, x-api-key + anthropic-version).
     function SendAnthropic(AProvider: TAIProvider; const AModel, APrompt: UTF8String;
       out AReply, AErrorText: UTF8String): Boolean;
+    // Protocol dispatcher: routes to the matching Send* by AProvider.Protocol.
+    // Nil provider fails here without dereference; each Send* owns its own
+    // validation/history/transport/redaction.
+    function Send(AProvider: TAIProvider; const AModel, APrompt: UTF8String;
+      out AReply, AErrorText: UTF8String): Boolean;
     property History: TAIHistory read FHistory;
     {$IFDEF AICLIENT_TEST}
     property Transport: TAITransportFunc read FTransport write FTransport;
@@ -335,6 +340,25 @@ begin
     // One finalization point: never let the exact nonblank key survive in the error.
     if (not Result) and (apiKey <> '') then
       AErrorText := StringReplace(AErrorText, apiKey, '[redacted]', [rfReplaceAll]);
+  end;
+end;
+
+function TAIClient.Send(AProvider: TAIProvider; const AModel, APrompt: UTF8String;
+  out AReply, AErrorText: UTF8String): Boolean;
+begin
+  if AProvider = nil then
+  begin
+    AReply := '';
+    AErrorText := 'Provider is nil';
+    Exit(False);
+  end;
+  case AProvider.Protocol of
+    apOpenAI:    Result := SendOpenAI(AProvider, AModel, APrompt, AReply, AErrorText);
+    apAnthropic: Result := SendAnthropic(AProvider, AModel, APrompt, AReply, AErrorText);
+  else
+    AReply := '';
+    AErrorText := 'Unsupported provider protocol';
+    Result := False;
   end;
 end;
 

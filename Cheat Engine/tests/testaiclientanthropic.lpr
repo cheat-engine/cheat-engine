@@ -93,6 +93,51 @@ begin
   end;
 end;
 
+// Assert the FULL Anthropic request shape: exact model string; integer
+// max_tokens=2048; exact top-level system prompt; a single user message whose
+// content is the prompt. Returns False on any malformed/missing/wrong-type part.
+function BodyIsAnthropicUserPrompt(const ABody, AModel, APrompt: UTF8String): boolean;
+var root: TJSONData; obj, msg: TJSONObject; node: TJSONData; msgs: TJSONArray;
+begin
+  Result := False;
+  try
+    root := GetJSON(ABody);
+  except
+    Exit;
+  end;
+  try
+    if root.JSONType <> jtObject then Exit;
+    obj := TJSONObject(root);
+
+    node := obj.Find('model');
+    if (node = nil) or (node.JSONType <> jtString) or (node.AsString <> AModel) then Exit;
+
+    node := obj.Find('max_tokens');
+    if (node = nil) or (node.JSONType <> jtNumber)
+       or (TJSONNumber(node).NumberType <> ntInteger) or (node.AsInteger <> 2048) then Exit;
+
+    node := obj.Find('system');
+    if (node = nil) or (node.JSONType <> jtString)
+       or (node.AsString <> 'Provide advice only; do not claim you executed changes.') then Exit;
+
+    node := obj.Find('messages');
+    if (node = nil) or (node.JSONType <> jtArray) then Exit;
+    msgs := TJSONArray(node);
+    if msgs.Count <> 1 then Exit;
+    if msgs[0].JSONType <> jtObject then Exit;
+    msg := TJSONObject(msgs[0]);
+
+    node := msg.Find('role');
+    if (node = nil) or (node.JSONType <> jtString) or (node.AsString <> 'user') then Exit;
+    node := msg.Find('content');
+    if (node = nil) or (node.JSONType <> jtString) or (node.AsString <> APrompt) then Exit;
+
+    Result := True;
+  finally
+    root.Free;
+  end;
+end;
+
 // A fully-valid Anthropic provider with two models.
 function MakeProvider: TAIProvider;
 begin
@@ -267,6 +312,72 @@ begin
   end;
 end;
 
+// Slice 5F1b: client.Send is the protocol dispatcher. For an Anthropic provider it
+// must route to the Anthropic path — proving the same endpoint/auth/body success and
+// exactly one user+assistant exchange as SendAnthropic, without duplicating logic.
+procedure TestSendDispatchesAnthropic;
+var c: TAIClient; p: TAIProvider; reply, err: UTF8String; ok: boolean;
+begin
+  writeln('TestSendDispatchesAnthropic');
+  ResetFake;
+  c := TAIClient.Create;
+  p := MakeProvider;
+  try
+    c.Transport := @FakeTransport;
+    ok := c.Send(p, 'claude-opus-4-8', 'Hello there', reply, err);
+    Check(ok, 'Send success returns True ('+err+')');
+    Check(reply = 'Hi back', 'Send reply is the assistant content');
+    Check(err = '', 'no error text on Send success');
+    Check(FakeCalled, 'transport was called via Send');
+    Check(FakeSawURL = 'https://api.anthropic.com/v1/messages',
+      'Send routes to Anthropic /v1/messages endpoint');
+    Check(FakeSawXApiKey = 'sk-ant-secret-key-1234567890',
+      'Send sends x-api-key header with the provider key');
+    Check(FakeSawVersion, 'Send sends anthropic-version: 2023-06-01 header');
+    Check(FakeSawContentType, 'Send sends Content-Type: application/json header');
+    Check(not FakeSawAuthorization, 'Send sends NO Authorization header for Anthropic');
+    Check(BodyModel(FakeSawBody) = 'claude-opus-4-8', 'Send body carries the selected model');
+    Check(BodyIsAnthropicUserPrompt(FakeSawBody, 'claude-opus-4-8', 'Hello there'),
+      'Send body is a well-formed Anthropic request (model, max_tokens, system, single user message)');
+    Check(c.History.Count = 2, 'Send commits exactly two turns');
+    Check(c.History.Role(0) = arUser, 'Send turn 0 is user');
+    Check(c.History.Content(0) = 'Hello there', 'Send turn 0 content is the prompt');
+    Check(c.History.Role(1) = arAssistant, 'Send turn 1 is assistant');
+    Check(c.History.Content(1) = 'Hi back', 'Send turn 1 content is the reply');
+  finally
+    p.Free; c.Free;
+  end;
+end;
+
+// Dispatcher must propagate the Anthropic failure invariant: transport error
+// through Send returns False, empty reply, a nonblank key-redacted error, and
+// leaves history untouched.
+procedure TestSendDispatchesAnthropicFailure;
+var c: TAIClient; p: TAIProvider; reply, err: UTF8String; ok: boolean; theKey: UTF8String;
+begin
+  writeln('TestSendDispatchesAnthropicFailure');
+  theKey := 'sk-ant-secret-key-1234567890';   // must match MakeProvider
+  ResetFake;
+  FakeReturn := False;
+  FakeStatus := 500;
+  FakeResponse := '';
+  FakeError := 'HTTP 500 rejected token ' + theKey + ' upstream';
+  c := TAIClient.Create;
+  p := MakeProvider;
+  try
+    c.Transport := @FakeTransport;
+    ok := c.Send(p, 'claude-opus-4-8', 'Hello there', reply, err);
+    Check(not ok, 'Send transport failure returns False');
+    Check(reply = '', 'Send reply empty on transport failure');
+    Check(err <> '', 'Send error text set on transport failure');
+    Check(Pos(theKey, err) = 0, 'Send error text is redacted of the API key');
+    Check(FakeCalled, 'transport was attempted via Send');
+    Check(c.History.Count = 0, 'Send leaves history unchanged on transport failure');
+  finally
+    p.Free; c.Free;
+  end;
+end;
+
 procedure TestValidationNoCall;
   // Each case must fail BEFORE the transport is touched.
   procedure ExpectNoCall(c: TAIClient; p: TAIProvider; const model, prompt, why: UTF8String);
@@ -306,6 +417,8 @@ begin
   TestNon2xxStatusBlocker;
   TestParseFailureInvariant;
   TestErrorNeverLeaksKey;
+  TestSendDispatchesAnthropic;
+  TestSendDispatchesAnthropicFailure;
   TestValidationNoCall;
   writeln;
   if Failures = 0 then

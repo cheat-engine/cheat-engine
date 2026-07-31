@@ -22,6 +22,9 @@ var
   FakeSawURL: UTF8String;
   FakeSawBody: UTF8String;
   FakeSawAuth: boolean;
+  FakeSawAuthValue: UTF8String;   // exact value after "Authorization: Bearer " ('' if header absent)
+  FakeSawXApiKey: boolean;        // any x-api-key header present (MUST stay False for OpenAI)
+  FakeSawVersion: boolean;        // any anthropic-version header present (MUST stay False for OpenAI)
   FakeSawContentType: boolean;
   FakeRaiseMsg: UTF8String;   // non-empty -> transport raises with this message
 
@@ -39,6 +42,7 @@ end;
 function FakeTransport(const AURL: UTF8String; AHeaders: TStrings;
   const ABody: UTF8String; ATimeoutMS: LongWord;
   out AStatus: LongWord; out AResponse, AErrorText: UTF8String): Boolean;
+const Bearer = 'Authorization: Bearer ';
 var i: integer;
 begin
   FakeCalled := True;
@@ -47,11 +51,20 @@ begin
   if FakeRaiseMsg <> '' then
     raise Exception.Create(string(FakeRaiseMsg));
   FakeSawAuth := False;
+  FakeSawAuthValue := '';
+  FakeSawXApiKey := False;
+  FakeSawVersion := False;
   FakeSawContentType := False;
   if AHeaders <> nil then
     for i := 0 to AHeaders.Count - 1 do
     begin
-      if Pos('Authorization: Bearer ', AHeaders[i]) = 1 then FakeSawAuth := True;
+      if Pos(Bearer, AHeaders[i]) = 1 then
+      begin
+        FakeSawAuth := True;
+        FakeSawAuthValue := Copy(AHeaders[i], Length(Bearer) + 1, MaxInt);
+      end;
+      if Pos('x-api-key:', AHeaders[i]) = 1 then FakeSawXApiKey := True;
+      if Pos('anthropic-version:', AHeaders[i]) = 1 then FakeSawVersion := True;
       if AHeaders[i] = 'Content-Type: application/json' then FakeSawContentType := True;
     end;
   AStatus := FakeStatus;
@@ -81,6 +94,51 @@ begin
   end;
 end;
 
+// Full-shape assertion of the OpenAI request body: exact model, no max_tokens
+// (OpenAI-specific), and exactly two messages -- a {role:"system"} advice-only
+// preamble followed by {role:"user", content:prompt}. Returns False on any
+// structural deviation; frees the parsed root on every exit path.
+function BodyIsOpenAIUserPrompt(const body, model, prompt: UTF8String): boolean;
+const SystemContent = 'Provide advice only; do not claim you executed changes.';
+  // Assert one {role, content} message object at msgs[idx].
+  function IsMessage(msgs: TJSONArray; idx: integer; const role, content: UTF8String): boolean;
+  var msgObj: TJSONObject; rNode, cNode: TJSONData;
+  begin
+    Result := False;
+    if msgs.Items[idx].JSONType <> jtObject then Exit;
+    msgObj := TJSONObject(msgs.Items[idx]);
+    rNode := msgObj.Find('role');
+    if (rNode = nil) or (rNode.JSONType <> jtString) or (rNode.AsString <> role) then Exit;
+    cNode := msgObj.Find('content');
+    if (cNode = nil) or (cNode.JSONType <> jtString) or (cNode.AsString <> content) then Exit;
+    Result := True;
+  end;
+var root: TJSONData; obj: TJSONObject; msgs: TJSONArray; mNode: TJSONData;
+begin
+  Result := False;
+  try
+    root := GetJSON(body);
+  except
+    Exit;
+  end;
+  try
+    if root.JSONType <> jtObject then Exit;
+    obj := TJSONObject(root);
+    if obj.Find('max_tokens') <> nil then Exit;
+    mNode := obj.Find('model');
+    if (mNode = nil) or (mNode.JSONType <> jtString) or (mNode.AsString <> model) then Exit;
+    mNode := obj.Find('messages');
+    if (mNode = nil) or (mNode.JSONType <> jtArray) then Exit;
+    msgs := TJSONArray(mNode);
+    if msgs.Count <> 2 then Exit;
+    if not IsMessage(msgs, 0, 'system', SystemContent) then Exit;
+    if not IsMessage(msgs, 1, 'user', prompt) then Exit;
+    Result := True;
+  finally
+    root.Free;
+  end;
+end;
+
 // A fully-valid OpenAI provider with two models.
 function MakeProvider: TAIProvider;
 begin
@@ -105,6 +163,9 @@ begin
   FakeSawURL := '';
   FakeSawBody := '';
   FakeSawAuth := False;
+  FakeSawAuthValue := '';
+  FakeSawXApiKey := False;
+  FakeSawVersion := False;
   FakeSawContentType := False;
   FakeRaiseMsg := '';
 end;
@@ -273,6 +334,67 @@ begin
   end;
 end;
 
+// Slice 5F1a: client.Send is the protocol dispatcher. For an OpenAI provider it
+// must route to the OpenAI path — proving the same endpoint/auth/body success and
+// exactly one user+assistant exchange as SendOpenAI, without duplicating logic.
+procedure TestSendDispatchesOpenAI;
+var c: TAIClient; p: TAIProvider; reply, err: UTF8String; ok: boolean;
+begin
+  writeln('TestSendDispatchesOpenAI');
+  ResetFake;
+  c := TAIClient.Create;
+  p := MakeProvider;
+  try
+    c.Transport := @FakeTransport;
+    ok := c.Send(p, 'gpt-4o', 'Hello there', reply, err);
+    Check(ok, 'Send success returns True ('+err+')');
+    Check(reply = 'Hi back', 'Send reply is the assistant content');
+    Check(err = '', 'no error text on Send success');
+    Check(FakeCalled, 'transport was called via Send');
+    Check(FakeSawURL = 'https://api.example.com/v1/chat/completions',
+      'Send routes to OpenAI endpoint');
+    Check(FakeSawAuth, 'Send sends Authorization: Bearer header');
+    Check(FakeSawAuthValue = p.APIKey, 'Send Bearer value is exactly the API key');
+    Check(not FakeSawXApiKey, 'Send does NOT send an x-api-key header (OpenAI)');
+    Check(not FakeSawVersion, 'Send does NOT send an anthropic-version header (OpenAI)');
+    Check(FakeSawContentType, 'Send sends Content-Type: application/json header');
+    Check(BodyModel(FakeSawBody) = 'gpt-4o', 'Send body carries the selected model');
+    Check(BodyIsOpenAIUserPrompt(FakeSawBody, 'gpt-4o', 'Hello there'),
+      'Send body is exact OpenAI shape: model, no max_tokens, system+user messages');
+    Check(c.History.Count = 2, 'Send commits exactly two turns');
+    Check(c.History.Role(0) = arUser, 'Send turn 0 is user');
+    Check(c.History.Content(0) = 'Hello there', 'Send turn 0 content is the prompt');
+    Check(c.History.Role(1) = arAssistant, 'Send turn 1 is assistant');
+    Check(c.History.Content(1) = 'Hi back', 'Send turn 1 content is the reply');
+  finally
+    p.Free; c.Free;
+  end;
+end;
+
+// The dispatcher must guard a nil provider before touching the transport: return
+// False with a fresh (non-poison) error, clear the reply, and leave history empty.
+procedure TestSendDispatcherNilGuard;
+var c: TAIClient; reply, err: UTF8String; ok: boolean;
+begin
+  writeln('TestSendDispatcherNilGuard');
+  ResetFake;
+  c := TAIClient.Create;
+  try
+    c.Transport := @FakeTransport;
+    reply := 'poison reply';
+    err := 'poison error';
+    ok := c.Send(nil, 'model', 'prompt', reply, err);
+    Check(not ok, 'nil provider returns False');
+    Check(reply = '', 'reply cleared on nil provider');
+    Check(err <> '', 'error text set on nil provider');
+    Check(err <> 'poison error', 'error is fresh, not the prefilled poison');
+    Check(not FakeCalled, 'transport NOT called on nil provider');
+    Check(c.History.Count = 0, 'history unchanged on nil provider');
+  finally
+    c.Free;
+  end;
+end;
+
 procedure TestValidationNoCall;
   // Each case must fail BEFORE the transport is touched.
   procedure ExpectNoCall(c: TAIClient; p: TAIProvider; const model, prompt, why: UTF8String);
@@ -313,6 +435,8 @@ begin
   TestParseFailureInvariant;
   TestErrorNeverLeaksKey;
   TestAppendExchangePair;
+  TestSendDispatchesOpenAI;
+  TestSendDispatcherNilGuard;
   TestValidationNoCall;
   writeln;
   if Failures = 0 then
