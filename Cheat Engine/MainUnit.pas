@@ -558,6 +558,8 @@ type
     Save1: TMenuItem;
     Load1: TMenuItem;
     Settings1: TMenuItem;
+    miAISettings: TMenuItem;
+    miAIChat: TMenuItem;
     N6: TMenuItem;
     a1: TMenuItem;
     b1: TMenuItem;
@@ -730,6 +732,8 @@ type
     procedure ccpmenuPopup(Sender: TObject);
     procedure Splitter1Moved(Sender: TObject);
     procedure SettingsClick(Sender: TObject);
+    procedure miAISettingsClick(Sender: TObject);
+    procedure miAIChatClick(Sender: TObject);
     procedure cbCaseSensitiveClick(Sender: TObject);
     procedure LogoMouseDown(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: integer);
@@ -772,6 +776,7 @@ type
     procedure actOpenProcesslistExecute(Sender: TObject);
     procedure Type1Click(Sender: TObject);
   private
+    FAIChatForm: TObject;
     repeatscantimer: TTimer;
     onetimeonly: boolean; //to protect against make mainform visible (.show)
 
@@ -978,6 +983,7 @@ type
 
     procedure reloadPreviousResults;
     procedure cleanupPreviousResults;
+    procedure AIChatFormClose(Sender: TObject; var CloseAction: TCloseAction);
   public
     { Public declarations }
     addresslist: TAddresslist;
@@ -1124,7 +1130,7 @@ uses cefuncproc, MainUnit2, ProcessWindowUnit, MemoryBrowserFormUnit, TypePopup,
   multilineinputqueryunit {$ifdef windows},winsapi{$endif} ,LuaClass, Filehandler{$ifdef windows}, feces{$endif}
   {$ifdef windows},frmDBVMWatchConfigUnit, frmDotNetObjectListUnit{$endif} ,ceregistry ,UnexpectedExceptionsHelper
   ,frmFoundlistPreferencesUnit, fontSaveLoadRegistry{$ifdef windows}, cheatecoins{$endif},strutils, iptlogdisplay,
-  libcepack, symbolsync;
+  libcepack, symbolsync, AIConfig, AIConfigStore, AIAppSettings, AISettingsDialog, frmAIChatUnit;
 
 resourcestring
   rsInvalidStartAddress = 'Invalid start address: %s';
@@ -5926,6 +5932,13 @@ begin
 end;
 
 
+procedure InitializeAISettings;
+var
+  Error: string;
+begin
+  AIAppSettingsInitialize(CheatEngineDir + AIConfigStore_DefaultFileName, Error);
+end;
+
 procedure TMainForm.FormCreate(Sender: TObject);
 var
   tokenhandle: thandle;
@@ -5953,6 +5966,7 @@ var
   createlog: boolean;
   s: string;
 begin
+  FAIChatForm := nil;
   exceptionerrorcs:=TCriticalSection.Create;
   mtid:=MainThreadID;
 
@@ -7291,6 +7305,7 @@ begin
       foundlist3.width:=foundlist3.width-(foundlist3.width-pnlScanValueOptions.left)-2;
   end;
 
+  InitializeAISettings;
 
 end;
 
@@ -9155,6 +9170,54 @@ begin
   cbHexadecimal.Checked := cbcasesensitive.Checked;
 end;
 
+procedure TMainForm.AIChatFormClose(Sender: TObject; var CloseAction: TCloseAction);
+begin
+  if Sender = FAIChatForm then
+    FAIChatForm := nil;
+  CloseAction := caFree;
+end;
+
+procedure TMainForm.miAIChatClick(Sender: TObject);
+var
+  Settings: TAISettings;
+  NewForm: TfrmAIChat;
+begin
+  if FAIChatForm <> nil then
+  begin
+    TfrmAIChat(FAIChatForm).Show;
+    TfrmAIChat(FAIChatForm).BringToFront;
+    if TfrmAIChat(FAIChatForm).CanFocus then
+      try
+        TfrmAIChat(FAIChatForm).SetFocus;
+      except
+      end;
+    Exit;
+  end;
+  Settings := AIAppSettingsClone;
+  NewForm := nil;
+  try
+    NewForm := TfrmAIChat.Create(Self);
+    NewForm.LoadSettings(Settings);
+    NewForm.OnClose := @AIChatFormClose;
+    FAIChatForm := NewForm;
+    NewForm := nil;
+    try
+      TfrmAIChat(FAIChatForm).Show;
+    except
+      FreeAndNil(FAIChatForm);
+      raise;
+    end;
+  finally
+    Settings.Free;
+    NewForm.Free;
+  end;
+end;
+
+procedure TMainForm.miAISettingsClick(Sender: TObject);
+begin
+  ShowAISettingsDialog(Self, CheatEngineDir + AIConfigStore_DefaultFileName);
+end;
+
 procedure TMainForm.LogoMouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: integer);
 begin
@@ -10814,6 +10877,8 @@ var
   x: array of integer;
   reg: tregistry;
 begin
+  FreeAndNil(FAIChatForm);
+  AIAppSettingsFinalize;
 
 
   if flashprocessbutton<>nil then
