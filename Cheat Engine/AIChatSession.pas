@@ -4,7 +4,7 @@ unit AIChatSession;
 
 // AI chat session: resolves a provider+model snapshot at construction and owns a
 // client for the conversation. The provider is Cloned so later edits to the source
-// settings cannot change an in-flight session. No Send in this slice.
+// settings cannot change an in-flight session. Send delegates to the owned client.
 
 interface
 
@@ -22,6 +22,7 @@ type
   public
     constructor Create(SourceSettings: TAISettings; const RequestedModel: UTF8String);
     destructor Destroy; override;
+    function Send(const Prompt: UTF8String; out Reply, ErrorText: UTF8String): boolean;
     property Model: UTF8String read FModel;
     property History: TAIHistory read GetHistory;
     {$IFDEF AICLIENT_TEST}
@@ -86,6 +87,11 @@ begin
   FClient.Free;
   FProvider.Free;
   inherited Destroy;
+end;
+
+function TAIChatSession.Send(const Prompt: UTF8String; out Reply, ErrorText: UTF8String): boolean;
+begin
+  Result := FClient.Send(FProvider, FModel, Prompt, Reply, ErrorText);
 end;
 
 function TAIChatSession.GetHistory: TAIHistory;
