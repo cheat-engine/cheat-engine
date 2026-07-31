@@ -5,8 +5,8 @@ unit frmAIChatUnit;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, LCLType,
-  AIConfig, AIClient, AIChatSendWorker;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
+  LCLType, AIConfig, AIClient, AIChatSendWorker;
 
 type
 
@@ -27,6 +27,7 @@ type
     FSettings: TAISettings;
     FWorker: TAIChatSendThread;
     FResolvedModel: UTF8String;
+    FCompletionTimer: TTimer;    // polls the in-flight worker; on only while sending
     {$IFDEF AICHATFORM_TEST}
     {$IFDEF AICLIENT_TEST}
     FTestTransport: TAITransportFunc;
@@ -34,12 +35,16 @@ type
     function GetTestSettingsLoaded: boolean;
     function GetTestSendActive: boolean;
     function GetTestWorkerFinished: boolean;
+    function GetTestCompletionTimerEnabled: boolean;
     {$ENDIF}
     procedure ResetLoadedState;
     // Resolves the active provider + its default model, exactly as a session would,
     // without touching the transport. False if nothing is loaded/active/valid.
     function ResolveActive(out ProviderName: string; out Model: UTF8String): boolean;
     procedure WaitAndFreeWorker;   // block on any in-flight worker, then free it
+    procedure CompletionTimerTick(Sender: TObject);
+    procedure SetSendingControls(Sending: boolean);
+    procedure AppendTranscriptEntry(const AText: string);
   public
     {$IFDEF AICHATFORM_TEST}
     TestSendClicks: Integer;
@@ -52,10 +57,12 @@ type
     property TestSettingsLoaded: boolean read GetTestSettingsLoaded;
     property TestSendActive: boolean read GetTestSendActive;
     property TestWorkerFinished: boolean read GetTestWorkerFinished;
+    property TestCompletionTimerEnabled: boolean read GetTestCompletionTimerEnabled;
     {$IFDEF AICLIENT_TEST}
     property TestTransport: TAITransportFunc write FTestTransport;
     {$ENDIF}
     procedure TestWaitForSend;
+    procedure TestPollCompletion;
     {$ENDIF}
   end;
 
@@ -71,22 +78,46 @@ begin
   FSettings := nil;
   FWorker := nil;
   FResolvedModel := '';
+  FCompletionTimer := TTimer.Create(Self);   // owned; freed with the form
+  FCompletionTimer.Enabled := False;
+  FCompletionTimer.Interval := 50;
+  FCompletionTimer.OnTimer := @CompletionTimerTick;
 end;
 
 destructor TfrmAIChat.Destroy;
 begin
+  if FCompletionTimer <> nil then
+    FCompletionTimer.Enabled := False;    // stop polling before we tear anything down
   if FWorker <> nil then
-    FWorker.WaitFor;          // never free a running thread
+    FWorker.WaitFor;                      // never free a running thread
   FreeAndNil(FWorker);
   FreeAndNil(FSettings);
+  FreeAndNil(FCompletionTimer);
   inherited Destroy;
 end;
 
 procedure TfrmAIChat.WaitAndFreeWorker;
 begin
+  if FCompletionTimer <> nil then
+    FCompletionTimer.Enabled := False;    // no tick can settle behind our back
   if FWorker <> nil then
     FWorker.WaitFor;
   FreeAndNil(FWorker);
+  SetSendingControls(False);              // unlock the UI we may have locked
+end;
+
+procedure TfrmAIChat.SetSendingControls(Sending: boolean);
+begin
+  btnSend.Enabled := not Sending;
+  btnClear.Enabled := not Sending;
+  memPrompt.Enabled := not Sending;
+end;
+
+procedure TfrmAIChat.AppendTranscriptEntry(const AText: string);
+begin
+  if memTranscript.Lines.Count > 0 then
+    memTranscript.Lines.Add('');          // blank separator between entries
+  memTranscript.Lines.Add(AText);
 end;
 
 procedure TfrmAIChat.ResetLoadedState;
@@ -169,12 +200,64 @@ begin
   Result := (FWorker <> nil) and FWorker.IsFinished;
 end;
 
+function TfrmAIChat.GetTestCompletionTimerEnabled: boolean;
+begin
+  Result := (FCompletionTimer <> nil) and FCompletionTimer.Enabled;
+end;
+
 procedure TfrmAIChat.TestWaitForSend;
 begin
   if FWorker <> nil then
     FWorker.WaitFor;          // block only; leave the worker for the form to settle
 end;
+
+procedure TfrmAIChat.TestPollCompletion;
+begin
+  CompletionTimerTick(nil);   // drive one settle attempt exactly as the timer would
+end;
 {$ENDIF}
+
+procedure TfrmAIChat.CompletionTimerTick(Sender: TObject);
+var
+  ok: boolean;
+  res: UTF8String;
+begin
+  if FWorker = nil then
+  begin
+    FCompletionTimer.Enabled := False;     // nothing to poll; make sure we're off
+    Exit;
+  end;
+  if not FWorker.IsFinished then Exit;      // still running; poll again next tick
+
+  FCompletionTimer.Enabled := False;        // finished: this is the single settle
+  try
+    try
+      FWorker.WaitFor;                      // join the finished thread
+      ok := FWorker.Success;
+      res := FWorker.ResultText;
+      FreeAndNil(FWorker);
+      if ok then
+        AppendTranscriptEntry('Assistant: ' + res)
+      else
+      begin
+        if res = '' then
+          res := 'AI request failed';       // blank fallback for a failed request
+        AppendTranscriptEntry('Error: ' + res);
+      end;
+    except
+      FreeAndNil(FWorker);                  // never surface a raw exception
+      AppendTranscriptEntry('Error: AI request failed');
+    end;
+  finally
+    FCompletionTimer.Enabled := False;
+    SetSendingControls(False);
+    if memPrompt.CanFocus then
+      try
+        memPrompt.SetFocus;
+      except
+      end;
+  end;
+end;
 
 procedure TfrmAIChat.btnSendClick(Sender: TObject);
 var
@@ -182,14 +265,6 @@ var
   w: TAIChatSendThread;
   pname: string;
   model: UTF8String;
-
-  procedure AppendLine(const AText: string);
-  begin
-    if memTranscript.Lines.Count > 0 then
-      memTranscript.Lines.Add('');           // blank separator between entries
-    memTranscript.Lines.Add(AText);
-  end;
-
 begin
   {$IFDEF AICHATFORM_TEST}
   Inc(TestSendClicks);
@@ -199,13 +274,13 @@ begin
   prompt := memPrompt.Text;
   if Trim(prompt) = '' then
   begin
-    AppendLine('Error: Enter a prompt.');
+    AppendTranscriptEntry('Error: Enter a prompt.');
     Exit;
   end;
 
   if not ResolveActive(pname, model) then
   begin
-    AppendLine('Error: AI settings are not configured.');
+    AppendTranscriptEntry('Error: AI settings are not configured.');
     Exit;
   end;
 
@@ -223,17 +298,16 @@ begin
     w.Start;
   except
     FreeAndNil(w);
-    AppendLine('Error: Unable to start AI request.');
+    AppendTranscriptEntry('Error: Unable to start AI request.');
     Exit;
   end;
 
-  // Committed: record the turn and lock the UI for the duration of the request.
+  // Committed: record the turn and lock the UI, then poll for completion.
   FWorker := w;
-  AppendLine('You: ' + prompt);
+  AppendTranscriptEntry('You: ' + prompt);
   memPrompt.Clear;
-  btnSend.Enabled := False;
-  btnClear.Enabled := False;
-  memPrompt.Enabled := False;
+  SetSendingControls(True);
+  FCompletionTimer.Enabled := True;
 end;
 
 procedure TfrmAIChat.btnClearClick(Sender: TObject);
