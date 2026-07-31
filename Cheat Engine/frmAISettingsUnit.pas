@@ -2,14 +2,16 @@ unit frmAISettingsUnit;
 
 {$mode objfpc}{$H+}
 
-// AI provider settings form — UI shell only (Task 5A).
-// No data binding, no clone/save/cancel logic, no CRUD, no connection test.
-// Only the API-key masking toggle and Cancel-closes behaviour are wired.
+// AI provider settings form.
+// Task 5A: UI shell (masking toggle, Cancel-closes).
+// Task 5B: working-clone + provider-selection binding. The form owns a private
+//   clone of the caller's TAISettings for its lifetime; the caller is never
+//   mutated. No CRUD, no Save/persist, no connection test yet.
 
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls;
+  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, AIConfig;
 
 type
 
@@ -41,10 +43,20 @@ type
     btnSave: TButton;
     procedure cbShowKeyChange(Sender: TObject);
     procedure btnCancelClick(Sender: TObject);
+    procedure ProvidersSelectionChange(Sender: TObject; User: boolean);
   private
-    { private declarations }
+    FSettings: TAISettings;   // owned working clone; freed with the form
+    FCurrentIndex: integer;   // provider currently mirrored into the editor, or -1
+    procedure LoadProviderIntoControls(Index: integer);
+    procedure FlushControlsToProvider(Index: integer);
+    procedure ClearEditor;
   public
-    { public declarations }
+    destructor Destroy; override;
+    // Take a private clone of Source (nil => an empty owned clone) and bind the
+    // editor to it. Safe to call more than once; the previous clone is freed.
+    procedure LoadSettings(const Source: TAISettings);
+    // Read-only: the form retains ownership; callers must not free or mutate it.
+    property WorkingSettings: TAISettings read FSettings;
   end;
 
 implementation
@@ -65,7 +77,118 @@ end;
 procedure TfrmAISettings.btnCancelClick(Sender: TObject);
 begin
   // Works for both modal (with Cancel=True/ESC) and modeless use.
+  // The owned clone is discarded in Destroy; the caller's object is untouched.
   Close;
+end;
+
+destructor TfrmAISettings.Destroy;
+begin
+  FSettings.Free;
+  inherited Destroy;
+end;
+
+procedure TfrmAISettings.LoadSettings(const Source: TAISettings);
+var idx: integer; temp, old: TAISettings;
+begin
+  // Build the replacement clone BEFORE touching the old one, so a self-source
+  // alias (Source = FSettings) is cloned while still alive, and a failed
+  // construction leaves the old FSettings and UI untouched.
+  temp := nil;
+  try
+    // nil source => empty owned clone (never bind directly to the caller's object).
+    if Source = nil then
+      temp := TAISettings.Create
+    else
+      temp := Source.Clone;
+    // Creation succeeded: swap in the new clone, then free the old one.
+    old := FSettings;
+    FSettings := temp;
+    temp := nil;
+    old.Free;
+  finally
+    temp.Free;  // only non-nil if Clone/Create raised before the swap
+  end;
+  FCurrentIndex := -1;
+
+  lbProviders.Items.BeginUpdate;
+  try
+    lbProviders.Clear;
+    for idx := 0 to FSettings.Count - 1 do
+      lbProviders.Items.Add(FSettings.Providers[idx].Name);
+  finally
+    lbProviders.Items.EndUpdate;
+  end;
+
+  // Select active provider by ID, else first, else nothing.
+  if FSettings.Count = 0 then
+  begin
+    lbProviders.ItemIndex := -1;
+    ClearEditor;
+    Exit;
+  end;
+  idx := FSettings.IndexOfID(FSettings.ActiveProviderID);
+  if idx < 0 then idx := 0;
+  lbProviders.ItemIndex := idx;
+  LoadProviderIntoControls(idx);
+end;
+
+// Fired when the provider selection changes. Flush the outgoing provider's edits
+// into the clone, then load the newly-selected provider. No validation yet.
+procedure TfrmAISettings.ProvidersSelectionChange(Sender: TObject; User: boolean);
+begin
+  if lbProviders.ItemIndex = FCurrentIndex then Exit;
+  FlushControlsToProvider(FCurrentIndex);
+  LoadProviderIntoControls(lbProviders.ItemIndex);
+end;
+
+procedure TfrmAISettings.ClearEditor;
+begin
+  edtName.Text := '';
+  cmbProtocol.ItemIndex := -1;
+  edtBaseURL.Text := '';
+  edtAPIKey.Text := '';
+  lbModels.Clear;
+  cmbDefaultModel.Items.Clear;
+  cmbDefaultModel.Text := '';
+end;
+
+procedure TfrmAISettings.LoadProviderIntoControls(Index: integer);
+var p: TAIProvider;
+begin
+  FCurrentIndex := Index;
+  if (Index < 0) or (Index >= FSettings.Count) then
+  begin
+    ClearEditor;
+    Exit;
+  end;
+  p := FSettings.Providers[Index];
+  edtName.Text := p.Name;
+  cmbProtocol.ItemIndex := Ord(p.Protocol);   // items ordered as TAIProtocol
+  edtBaseURL.Text := p.BaseURL;
+  edtAPIKey.Text := p.APIKey;                  // masking is governed by cbShowKey
+  lbModels.Items.Assign(p.Models);
+  cmbDefaultModel.Items.Assign(p.Models);
+  cmbDefaultModel.ItemIndex := cmbDefaultModel.Items.IndexOf(p.DefaultModel);
+  if cmbDefaultModel.ItemIndex < 0 then
+    cmbDefaultModel.Text := p.DefaultModel;    // preserve a not-yet-listed default
+end;
+
+// Write the editor controls back into one cloned provider only. No validation.
+procedure TfrmAISettings.FlushControlsToProvider(Index: integer);
+var p: TAIProvider;
+begin
+  if (Index < 0) or (Index >= FSettings.Count) then Exit;
+  p := FSettings.Providers[Index];
+  p.Name := edtName.Text;
+  if cmbProtocol.ItemIndex >= 0 then
+    p.Protocol := TAIProtocol(cmbProtocol.ItemIndex);
+  p.BaseURL := edtBaseURL.Text;
+  p.APIKey := edtAPIKey.Text;
+  p.DefaultModel := cmbDefaultModel.Text;
+  // Models are managed by the (not-yet-implemented) add/remove UI, so the working
+  // list is authoritative here.
+  // ponytail: model add/remove is Task 5B-out-of-scope; sync the list once wired.
+  p.Models.Assign(lbModels.Items);
 end;
 
 end.

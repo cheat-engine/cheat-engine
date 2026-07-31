@@ -25,6 +25,7 @@ object frmAISettings: TfrmAISettings
     Width = 170
     Anchors = [akTop, akLeft, akBottom]
     ItemHeight = 0
+    OnSelectionChange = ProvidersSelectionChange
     TabOrder = 0
   end
   object btnAddProvider: TButton
