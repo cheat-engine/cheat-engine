@@ -48,6 +48,7 @@ type
     procedure btnAddProviderClick(Sender: TObject);
     procedure btnDeleteProviderClick(Sender: TObject);
     procedure btnAddModelClick(Sender: TObject);
+    procedure btnRemoveModelClick(Sender: TObject);
     procedure ProvidersSelectionChange(Sender: TObject; User: boolean);
   private
     FSettings: TAISettings;   // owned working clone; freed with the form
@@ -69,6 +70,14 @@ implementation
 {$R *.lfm}
 
 { TfrmAISettings }
+
+function ExactIndexOf(Items: TStrings; const Value: string): integer;
+var i: integer;
+begin
+  Result := -1;
+  for i := 0 to Items.Count - 1 do
+    if Items[i] = Value then Exit(i);
+end;
 
 procedure TfrmAISettings.cbShowKeyChange(Sender: TObject);
 begin
@@ -227,8 +236,47 @@ begin
   if Trim(p.DefaultModel) = '' then            // first/only model adopts as default
   begin
     p.DefaultModel := modelName;
-    cmbDefaultModel.ItemIndex := cmbDefaultModel.Items.IndexOf(modelName);
+    cmbDefaultModel.ItemIndex := ExactIndexOf(cmbDefaultModel.Items, modelName);
   end;
+end;
+
+// Remove the selected model from the current provider. lbModels and
+// cmbDefaultModel are parallel lists, so the same index is dropped from both.
+// When the removed model was the default, the new default is the model now at
+// the freed slot, else the final surviving model, else empty. A non-default
+// removal preserves the existing default exactly. Writes the surviving list
+// straight into the current clone provider.
+procedure TfrmAISettings.btnRemoveModelClick(Sender: TObject);
+var removeIdx: integer; removed, curDefault, newDefault: string; p: TAIProvider;
+begin
+  if FSettings = nil then Exit;
+  if (FCurrentIndex < 0) or (FCurrentIndex >= FSettings.Count) then Exit;
+  removeIdx := lbModels.ItemIndex;
+  if (removeIdx < 0) or (removeIdx >= lbModels.Items.Count) then Exit;   // no selection: no-op
+
+  p := FSettings.Providers[FCurrentIndex];
+  removed := lbModels.Items[removeIdx];
+  curDefault := p.DefaultModel;
+
+  lbModels.Items.Delete(removeIdx);
+  cmbDefaultModel.Items.Delete(removeIdx);      // parallel: same index
+
+  if removed = curDefault then                  // exact, case-sensitive
+  begin
+    // Prefer the model that slid into the freed slot, else the final survivor.
+    if removeIdx < lbModels.Items.Count then newDefault := lbModels.Items[removeIdx]
+    else if lbModels.Items.Count > 0 then newDefault := lbModels.Items[lbModels.Items.Count - 1]
+    else newDefault := '';
+    p.DefaultModel := newDefault;
+  end
+  else
+    newDefault := curDefault;                   // preserved exactly
+
+  cmbDefaultModel.ItemIndex := ExactIndexOf(cmbDefaultModel.Items, newDefault);
+  if cmbDefaultModel.ItemIndex < 0 then
+    cmbDefaultModel.Text := newDefault;         // '' clears; keeps combo consistent
+
+  p.Models.Assign(lbModels.Items);
 end;
 
 procedure TfrmAISettings.ClearEditor;
@@ -260,7 +308,7 @@ begin
   edtAPIKey.Text := p.APIKey;                  // masking is governed by cbShowKey
   lbModels.Items.Assign(p.Models);
   cmbDefaultModel.Items.Assign(p.Models);
-  cmbDefaultModel.ItemIndex := cmbDefaultModel.Items.IndexOf(p.DefaultModel);
+  cmbDefaultModel.ItemIndex := ExactIndexOf(cmbDefaultModel.Items, p.DefaultModel);
   if cmbDefaultModel.ItemIndex < 0 then
     cmbDefaultModel.Text := p.DefaultModel;    // preserve a not-yet-listed default
 end;
@@ -276,7 +324,13 @@ begin
     p.Protocol := TAIProtocol(cmbProtocol.ItemIndex);
   p.BaseURL := edtBaseURL.Text;
   p.APIKey := edtAPIKey.Text;
-  p.DefaultModel := cmbDefaultModel.Text;
+  // csDropDownList .Text can be stale/empty on Win64 after a programmatic
+  // selection; read the listed item directly when the index is valid, and only
+  // fall back to .Text to preserve a not-yet-listed default.
+  if cmbDefaultModel.ItemIndex >= 0 then
+    p.DefaultModel := cmbDefaultModel.Items[cmbDefaultModel.ItemIndex]
+  else
+    p.DefaultModel := cmbDefaultModel.Text;
   // Models are managed by the (not-yet-implemented) add/remove UI, so the working
   // list is authoritative here.
   // ponytail: model add/remove is Task 5B-out-of-scope; sync the list once wired.

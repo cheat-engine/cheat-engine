@@ -173,6 +173,7 @@ object frmAISettings: TfrmAISettings
       Width = 84
       Anchors = [akLeft, akBottom]
       Caption = 'Remove'
+      OnClick = btnRemoveModelClick
       TabOrder = 8
     end
     object lblNewModel: TLabel
