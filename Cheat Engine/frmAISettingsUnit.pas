@@ -36,6 +36,8 @@ type
     lbModels: TListBox;
     btnAddModel: TButton;
     btnRemoveModel: TButton;
+    edtNewModel: TEdit;
+    lblNewModel: TLabel;
     lblDefaultModel: TLabel;
     cmbDefaultModel: TComboBox;
     btnTestConnection: TButton;
@@ -45,6 +47,7 @@ type
     procedure btnCancelClick(Sender: TObject);
     procedure btnAddProviderClick(Sender: TObject);
     procedure btnDeleteProviderClick(Sender: TObject);
+    procedure btnAddModelClick(Sender: TObject);
     procedure ProvidersSelectionChange(Sender: TObject; User: boolean);
   private
     FSettings: TAISettings;   // owned working clone; freed with the form
@@ -202,6 +205,32 @@ begin
     ClearEditor;
 end;
 
+// Append the trimmed new-model text to the current provider. Blank and exact
+// (case-sensitive) duplicates are no-ops; the first model of an empty-default
+// provider becomes the default. Writes straight into the current clone provider.
+procedure TfrmAISettings.btnAddModelClick(Sender: TObject);
+var modelName: string; p: TAIProvider; i: integer;
+begin
+  if FSettings = nil then Exit;
+  if (FCurrentIndex < 0) or (FCurrentIndex >= FSettings.Count) then Exit;
+  modelName := Trim(edtNewModel.Text);
+  if modelName = '' then Exit;                  // blank: no-op
+  for i := 0 to lbModels.Items.Count - 1 do    // exact, case-sensitive duplicate: no-op
+    if lbModels.Items[i] = modelName then Exit;
+
+  lbModels.Items.Add(modelName);
+  cmbDefaultModel.Items.Add(modelName);
+  edtNewModel.Text := '';
+
+  p := FSettings.Providers[FCurrentIndex];
+  p.Models.Assign(lbModels.Items);
+  if Trim(p.DefaultModel) = '' then            // first/only model adopts as default
+  begin
+    p.DefaultModel := modelName;
+    cmbDefaultModel.ItemIndex := cmbDefaultModel.Items.IndexOf(modelName);
+  end;
+end;
+
 procedure TfrmAISettings.ClearEditor;
 begin
   edtName.Text := '';
@@ -209,6 +238,7 @@ begin
   edtBaseURL.Text := '';
   edtAPIKey.Text := '';
   lbModels.Clear;
+  edtNewModel.Text := '';
   cmbDefaultModel.Items.Clear;
   cmbDefaultModel.Text := '';
 end;
@@ -217,6 +247,7 @@ procedure TfrmAISettings.LoadProviderIntoControls(Index: integer);
 var p: TAIProvider;
 begin
   FCurrentIndex := Index;
+  edtNewModel.Text := '';
   if (Index < 0) or (Index >= FSettings.Count) then
   begin
     ClearEditor;

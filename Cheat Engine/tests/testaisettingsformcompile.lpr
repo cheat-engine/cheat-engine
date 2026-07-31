@@ -42,6 +42,9 @@ begin
     Check(f.lbModels <> nil, 'lbModels missing');
     Check(f.btnAddModel <> nil, 'btnAddModel missing');
     Check(f.btnRemoveModel <> nil, 'btnRemoveModel missing');
+    Check(f.lblNewModel <> nil, 'lblNewModel missing');
+    Check(f.edtNewModel <> nil, 'edtNewModel missing');
+    Check(f.lblNewModel.FocusControl = f.edtNewModel, 'lblNewModel focus control wrong');
     Check(f.cmbDefaultModel <> nil, 'cmbDefaultModel missing');
     Check(f.btnTestConnection <> nil, 'btnTestConnection missing');
     Check(f.btnCancel <> nil, 'btnCancel missing');
@@ -104,6 +107,12 @@ begin
       'btnSave overflows editor panel at min height');
     Check(f.lbModels.Top + f.lbModels.Height <= f.btnAddModel.Top,
       'lbModels overlaps buttons at min height');
+    Check(f.btnRemoveModel.Left + f.btnRemoveModel.Width <= f.lblNewModel.Left,
+      'btnRemoveModel overlaps lblNewModel at min width');
+    Check(f.lblNewModel.Left + f.lblNewModel.Width <= f.edtNewModel.Left,
+      'lblNewModel overlaps edtNewModel at min width');
+    Check(f.edtNewModel.Left + f.edtNewModel.Width <= f.pnlEditor.ClientWidth,
+      'edtNewModel overflows editor panel at min width');
   finally
     f.Free;
   end;

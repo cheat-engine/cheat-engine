@@ -163,7 +163,8 @@ object frmAISettings: TfrmAISettings
       Width = 80
       Anchors = [akLeft, akBottom]
       Caption = 'Add model'
-      TabOrder = 6
+      OnClick = btnAddModelClick
+      TabOrder = 7
     end
     object btnRemoveModel: TButton
       Left = 86
@@ -172,7 +173,25 @@ object frmAISettings: TfrmAISettings
       Width = 84
       Anchors = [akLeft, akBottom]
       Caption = 'Remove'
-      TabOrder = 7
+      TabOrder = 8
+    end
+    object lblNewModel: TLabel
+      Left = 176
+      Height = 15
+      Top = 368
+      Width = 66
+      Caption = 'New model'
+      FocusControl = edtNewModel
+      ParentColor = False
+      Anchors = [akLeft, akBottom]
+    end
+    object edtNewModel: TEdit
+      Left = 248
+      Height = 23
+      Top = 364
+      Width = 196
+      Anchors = [akLeft, akRight, akBottom]
+      TabOrder = 6
     end
     object lblDefaultModel: TLabel
       Left = 0
@@ -191,7 +210,7 @@ object frmAISettings: TfrmAISettings
       Anchors = [akLeft, akRight, akBottom]
       ItemHeight = 15
       Style = csDropDownList
-      TabOrder = 8
+      TabOrder = 9
     end
     object btnTestConnection: TButton
       Left = 0
@@ -200,7 +219,7 @@ object frmAISettings: TfrmAISettings
       Width = 130
       Anchors = [akLeft, akBottom]
       Caption = 'Test connection'
-      TabOrder = 9
+      TabOrder = 10
     end
     object btnCancel: TButton
       Left = 274
@@ -212,7 +231,7 @@ object frmAISettings: TfrmAISettings
       Caption = 'Cancel'
       ModalResult = 2
       OnClick = btnCancelClick
-      TabOrder = 10
+      TabOrder = 11
     end
     object btnSave: TButton
       Left = 360
@@ -222,7 +241,7 @@ object frmAISettings: TfrmAISettings
       Anchors = [akRight, akBottom]
       Caption = 'Save'
       Default = True
-      TabOrder = 11
+      TabOrder = 12
     end
   end
 end
