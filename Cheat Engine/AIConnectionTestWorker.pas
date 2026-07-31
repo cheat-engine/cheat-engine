@@ -38,6 +38,9 @@ type
     // a nil source or a failed clone raises here and leaves nothing allocated.
     constructor Create(SourceProvider: TAIProvider; const Model: UTF8String);
     destructor Destroy; override;
+    // True once Execute has returned. Public read-only wrapper over the ancestor's
+    // Finished so callers can poll completion without WaitFor blocking.
+    function IsFinished: boolean;
     // Valid only after the thread has finished (WaitFor / OnTerminate).
     property Success: boolean read FSuccess;
     property ResultText: UTF8String read FResultText;
@@ -67,6 +70,11 @@ begin
     raise Exception.Create('SourceProvider must not be nil');
   FProvider := SourceProvider.Clone;   // deep copy; may raise -> Destroy frees the rest
   FClient := TAIClient.Create;
+end;
+
+function TAIConnectionTestThread.IsFinished: boolean;
+begin
+  Result := Finished;   // ancestor's public flag; set once Execute returns
 end;
 
 destructor TAIConnectionTestThread.Destroy;

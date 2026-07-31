@@ -11,7 +11,8 @@ unit frmAISettingsUnit;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, AIConfig, AIClient;
+  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, AIConfig, AIClient,
+  AIConnectionTestWorker;
 
 type
 
@@ -41,9 +42,11 @@ type
     lblDefaultModel: TLabel;
     cmbDefaultModel: TComboBox;
     btnTestConnection: TButton;
+    lblTestConnectionResult: TLabel;
     btnCancel: TButton;
     btnSave: TButton;
     procedure btnSaveClick(Sender: TObject);
+    procedure btnTestConnectionClick(Sender: TObject);
     procedure cbShowKeyChange(Sender: TObject);
     procedure btnCancelClick(Sender: TObject);
     procedure btnAddProviderClick(Sender: TObject);
@@ -58,10 +61,22 @@ type
     FCurrentIndex: integer;   // provider currently mirrored into the editor, or -1
     FSaveFileName: string;
     FLastSaveError: string;
+    // Async connection-test wiring: at most one worker + one poll timer at a time.
+    FTestWorker: TAIConnectionTestThread;   // owned while a test runs, else nil
+    FTestTimer: TTimer;                      // owned; polls worker completion on UI thread
+    {$IFDEF AICLIENT_TEST}
+    FTestConnectionTransport: TAITransportFunc;  // injected into each new worker
+    FForceTestConnectionStartFailure: boolean;   // raise just before worker.Start
+    {$ENDIF}
     function EffectiveSaveFileName: string;
     procedure LoadProviderIntoControls(Index: integer);
     procedure FlushControlsToProvider(Index: integer);
     procedure ClearEditor;
+    procedure TestTimerTick(Sender: TObject);
+    procedure FinishTestWorker;   // WaitFor + copy result + free; UI thread only
+    {$IFDEF AICLIENT_TEST}
+    function GetTestConnectionActive: boolean;
+    {$ENDIF}
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -84,6 +99,15 @@ type
     // Read-only: the form owns and frees this client. Exposed only so tests can
     // assert ownership and (later) inject a fake Transport.
     property TestClient: TAIClient read FClient;
+    // Injected into each new connection-test worker before Start. Absent in production.
+    property TestConnectionTransport: TAITransportFunc
+      read FTestConnectionTransport write FTestConnectionTransport;
+    // True while a connection-test worker exists (between click and completion).
+    property TestConnectionActive: boolean read GetTestConnectionActive;
+    // When set, the click handler raises just before worker.Start, to exercise the
+    // Start-failure cleanup path deterministically. Absent in production.
+    property ForceTestConnectionStartFailure: boolean
+      read FForceTestConnectionStartFailure write FForceTestConnectionStartFailure;
     {$ENDIF}
   end;
 
@@ -109,8 +133,13 @@ begin
   inherited Create(AOwner);
   FClient := TAIClient.Create;   // per-form owned client; freed in Destroy
   try
+    FTestTimer := TTimer.Create(Self);   // owned via Self; also freed explicitly in Destroy
+    FTestTimer.Enabled := False;
+    FTestTimer.Interval := 50;           // poll cadence for worker completion
+    FTestTimer.OnTimer := @TestTimerTick;
     FSaveFileName := AIConfigStore_DefaultFileName;
   except
+    FreeAndNil(FTestTimer);
     FreeAndNil(FClient);         // later init failed: don't leak the client
     raise;
   end;
@@ -162,6 +191,21 @@ end;
 
 destructor TfrmAISettings.Destroy;
 begin
+  // Stop polling first so no tick fires mid-teardown, then bring the worker down
+  // synchronously: a blocked worker is Terminate+WaitFor'd so it can never call
+  // back into (or be freed out from under) a half-destroyed form.
+  if FTestTimer <> nil then
+  begin
+    FTestTimer.Enabled := False;
+    FTestTimer.OnTimer := nil;
+    FreeAndNil(FTestTimer);
+  end;
+  if FTestWorker <> nil then
+  begin
+    FTestWorker.Terminate;   // cooperative; the send itself is uninterruptible
+    FTestWorker.WaitFor;
+    FreeAndNil(FTestWorker);
+  end;
   FreeAndNil(FClient);
   FreeAndNil(FPublishedSettings);
   FreeAndNil(FSettings);
@@ -298,6 +342,109 @@ begin
       ResultText := 'Connection test failed';   // never leak an exception message
     end;
   end;
+end;
+
+{$IFDEF AICLIENT_TEST}
+function TfrmAISettings.GetTestConnectionActive: boolean;
+begin
+  Result := FTestWorker <> nil;
+end;
+{$ENDIF}
+
+// Start an asynchronous connection test for the current provider. Snapshots the
+// provider into a worker thread, disables the button, and polls completion via
+// FTestTimer. A second click while a test is active is ignored.
+procedure TfrmAISettings.btnTestConnectionClick(Sender: TObject);
+var p: TAIProvider; model: UTF8String; worker: TAIConnectionTestThread;
+begin
+  if FTestWorker <> nil then Exit;   // one test at a time; ignore re-entrant clicks
+
+  worker := nil;
+  try
+    if (FSettings = nil) or (FClient = nil) then
+    begin lblTestConnectionResult.Caption := 'Settings are not loaded'; Exit; end;
+    if (FCurrentIndex < 0) or (FCurrentIndex >= FSettings.Count) then
+    begin lblTestConnectionResult.Caption := 'No provider is selected'; Exit; end;
+
+    FlushControlsToProvider(FCurrentIndex);
+    p := FSettings.Providers[FCurrentIndex];
+
+    if (cmbDefaultModel.ItemIndex >= 0)
+       and (cmbDefaultModel.ItemIndex < cmbDefaultModel.Items.Count) then
+      model := cmbDefaultModel.Items[cmbDefaultModel.ItemIndex]
+    else
+      model := p.DefaultModel;
+
+    worker := TAIConnectionTestThread.Create(p, model);   // deep snapshot; may raise
+    {$IFDEF AICLIENT_TEST}
+    if Assigned(FTestConnectionTransport) then
+      worker.TestClient.Transport := FTestConnectionTransport;
+    {$ENDIF}
+
+    // Prep the UI/timer, then Start while `worker` still owns the thread. The timer
+    // cannot fire until this handler returns, so no tick can observe the field yet.
+    btnTestConnection.Enabled := False;
+    lblTestConnectionResult.Caption := 'Testing...';
+    FTestTimer.Enabled := True;
+    {$IFDEF AICLIENT_TEST}
+    if FForceTestConnectionStartFailure then
+      raise Exception.Create('injected start failure');   // exercise the cleanup path
+    {$ENDIF}
+    worker.Start;                        // may raise; local still owns it on failure
+    // Start succeeded: hand ownership to the field. Nothing below may raise.
+    FTestWorker := worker;
+    worker := nil;
+  except
+    // Setup failed: leave no worker behind, restore idle UI, show a safe message.
+    on E: Exception do
+    begin
+      worker.Free;
+      FTestWorker := nil;
+      FTestTimer.Enabled := False;
+      btnTestConnection.Enabled := True;
+      lblTestConnectionResult.Caption := 'Connection test failed';   // never E.Message/key
+    end;
+  end;
+end;
+
+// Poll tick: bail while the worker is still running; finalize once it's done.
+procedure TfrmAISettings.TestTimerTick(Sender: TObject);
+begin
+  if FTestWorker = nil then
+  begin
+    FTestTimer.Enabled := False;
+    btnTestConnection.Enabled := True;
+    Exit;
+  end;
+  if not FTestWorker.IsFinished then Exit;   // not done yet; check again next tick
+  FinishTestWorker;
+end;
+
+// Runs on the UI thread once the worker has finished. Detaches and frees the
+// worker, copies its result into the status label, and restores the button.
+procedure TfrmAISettings.FinishTestWorker;
+var local: TAIConnectionTestThread; ok: boolean; resultText: UTF8String;
+begin
+  FTestTimer.Enabled := False;
+  local := FTestWorker;
+  FTestWorker := nil;   // clear the field first so no re-entrant tick sees it
+  try
+    local.WaitFor;      // already finished; returns promptly
+    ok := local.Success;
+    resultText := local.ResultText;   // client already redacted any key
+  except
+    ok := False;
+    resultText := '';
+  end;
+  local.Free;
+
+  btnTestConnection.Enabled := True;
+  if ok then
+    lblTestConnectionResult.Caption := 'Success: ' + string(resultText)
+  else if Trim(string(resultText)) <> '' then
+    lblTestConnectionResult.Caption := string(resultText)
+  else
+    lblTestConnectionResult.Caption := 'Connection test failed';
 end;
 
 // Fired when the provider selection changes. Flush the outgoing provider's edits

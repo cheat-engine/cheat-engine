@@ -220,7 +220,17 @@ object frmAISettings: TfrmAISettings
       Width = 130
       Anchors = [akLeft, akBottom]
       Caption = 'Test connection'
+      OnClick = btnTestConnectionClick
       TabOrder = 10
+    end
+    object lblTestConnectionResult: TLabel
+      Left = 136
+      Height = 15
+      Top = 429
+      Width = 132
+      Anchors = [akLeft, akBottom]
+      Caption = ''
+      ParentColor = False
     end
     object btnCancel: TButton
       Left = 274
