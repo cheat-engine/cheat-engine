@@ -35,6 +35,7 @@ object frmAISettings: TfrmAISettings
     Width = 80
     Anchors = [akLeft, akBottom]
     Caption = 'Add'
+    OnClick = btnAddProviderClick
     TabOrder = 1
   end
   object btnDeleteProvider: TButton
@@ -44,6 +45,7 @@ object frmAISettings: TfrmAISettings
     Width = 84
     Anchors = [akLeft, akBottom]
     Caption = 'Delete'
+    OnClick = btnDeleteProviderClick
     TabOrder = 2
   end
   object pnlEditor: TPanel

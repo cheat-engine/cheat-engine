@@ -43,6 +43,8 @@ type
     btnSave: TButton;
     procedure cbShowKeyChange(Sender: TObject);
     procedure btnCancelClick(Sender: TObject);
+    procedure btnAddProviderClick(Sender: TObject);
+    procedure btnDeleteProviderClick(Sender: TObject);
     procedure ProvidersSelectionChange(Sender: TObject; User: boolean);
   private
     FSettings: TAISettings;   // owned working clone; freed with the form
@@ -139,6 +141,65 @@ begin
   if lbProviders.ItemIndex = FCurrentIndex then Exit;
   FlushControlsToProvider(FCurrentIndex);
   LoadProviderIntoControls(lbProviders.ItemIndex);
+end;
+
+// Append a fresh blank provider (OpenAI template, unique GUID) and select it.
+procedure TfrmAISettings.btnAddProviderClick(Sender: TObject);
+var p: TAIProvider; newIdx: integer;
+begin
+  if FSettings = nil then Exit;
+  FlushControlsToProvider(FCurrentIndex);   // persist pending edits to the current one
+  p := TAIProvider.Create;                  // blank template: apOpenAI, empty fields, fresh GUID
+  try
+    FSettings.AddProvider(p);               // takes ownership on success
+  except
+    p.Free;                                 // ownership not transferred if Add raised
+    raise;
+  end;
+  if Trim(FSettings.ActiveProviderID) = '' then
+    FSettings.ActiveProviderID := p.ID;     // adopt as active only when none was set
+  newIdx := FSettings.Count - 1;
+  lbProviders.Items.Add(p.Name);            // blank row
+  lbProviders.ItemIndex := newIdx;
+  LoadProviderIntoControls(newIdx);         // mirror the blank provider; sets FCurrentIndex
+end;
+
+// Remove the selected provider, reselect a neighbour, and move ActiveProviderID
+// only when the deleted provider was the active one.
+procedure TfrmAISettings.btnDeleteProviderClick(Sender: TObject);
+var selIndex, newSel: integer; deletedID: string; deletedWasActive: boolean;
+begin
+  if FSettings = nil then Exit;
+  selIndex := lbProviders.ItemIndex;
+  if (selIndex < 0) or (selIndex >= FSettings.Count) then Exit;   // no selection = no-op
+
+  deletedID := FSettings.Providers[selIndex].ID;
+  deletedWasActive := (deletedID <> '') and (deletedID = FSettings.ActiveProviderID);
+
+  // Detach the editor before freeing so no later flush writes into freed memory
+  // (and so the deleted editor is never flushed into a survivor).
+  FCurrentIndex := -1;
+  FSettings.DeleteProvider(selIndex);
+  lbProviders.Items.Delete(selIndex);
+
+  // Keep the same slot if it still exists, else fall back to the previous row.
+  if selIndex < FSettings.Count then newSel := selIndex
+  else newSel := FSettings.Count - 1;       // -1 when nothing remains
+
+  if deletedWasActive then
+  begin
+    if newSel >= 0 then
+      FSettings.ActiveProviderID := FSettings.Providers[newSel].ID
+    else
+      FSettings.ActiveProviderID := '';      // no survivor: clear
+  end;
+  // Non-active delete: ActiveProviderID is left untouched.
+
+  lbProviders.ItemIndex := newSel;
+  if newSel >= 0 then
+    LoadProviderIntoControls(newSel)
+  else
+    ClearEditor;
 end;
 
 procedure TfrmAISettings.ClearEditor;

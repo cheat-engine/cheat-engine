@@ -46,6 +46,7 @@ type
     constructor Create;
     destructor Destroy; override;
     function AddProvider(P: TAIProvider): TAIProvider;  // takes ownership, returns P
+    procedure DeleteProvider(Index: integer);  // frees the owned provider; bad index = no-op
     procedure Clear;
     function IndexOfName(const AName: string): integer;
     function IndexOfID(const AID: string): integer;
@@ -312,6 +313,16 @@ function TAISettings.AddProvider(P: TAIProvider): TAIProvider;
 begin
   FProviders.Add(P);
   Result := P;
+end;
+
+procedure TAISettings.DeleteProvider(Index: integer);
+var p: TAIProvider;
+begin
+  if (Index < 0) or (Index >= FProviders.Count) then Exit;   // bad index = no-op
+  p := TAIProvider(FProviders[Index]);
+  FProviders.Delete(Index);   // drop the pointer first, then free exactly that one
+  p.Free;
+  // ActiveProviderID is caller/form policy; deliberately left untouched here.
 end;
 
 function TAISettings.IndexOfName(const AName: string): integer;
