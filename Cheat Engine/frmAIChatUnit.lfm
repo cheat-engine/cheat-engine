@@ -1,0 +1,80 @@
+object frmAIChat: TfrmAIChat
+  Left = 0
+  Top = 0
+  Caption = 'AI Chat'
+  ClientHeight = 480
+  ClientWidth = 640
+  Constraints.MinHeight = 400
+  Constraints.MinWidth = 480
+  Position = poScreenCenter
+  LCLVersion = '2.2.2.0'
+  object lblProvider: TLabel
+    Left = 12
+    Top = 12
+    Width = 616
+    Height = 15
+    Anchors = [akTop, akLeft, akRight]
+    Caption = 'Provider: not configured'
+  end
+  object lblModel: TLabel
+    Left = 12
+    Top = 32
+    Width = 616
+    Height = 15
+    Anchors = [akTop, akLeft, akRight]
+    Caption = 'Model: not configured'
+  end
+  object memTranscript: TMemo
+    Left = 12
+    Top = 56
+    Width = 616
+    Height = 270
+    Anchors = [akTop, akLeft, akRight, akBottom]
+    ReadOnly = True
+    ScrollBars = ssAutoVertical
+    TabOrder = 3
+    TabStop = False
+  end
+  object lblPrompt: TLabel
+    Left = 12
+    Top = 336
+    Width = 616
+    Height = 15
+    Anchors = [akLeft, akBottom]
+    Caption = 'Prompt (Ctrl+Enter to send)'
+    FocusControl = memPrompt
+  end
+  object memPrompt: TMemo
+    Left = 12
+    Top = 356
+    Width = 616
+    Height = 80
+    Anchors = [akLeft, akRight, akBottom]
+    ScrollBars = ssAutoVertical
+    TabOrder = 0
+    WantReturns = True
+    WordWrap = True
+    OnKeyDown = memPromptKeyDown
+  end
+  object btnSend: TButton
+    Left = 468
+    Top = 444
+    Width = 78
+    Height = 25
+    Anchors = [akRight, akBottom]
+    Caption = 'Send'
+    Default = False
+    OnClick = btnSendClick
+    TabOrder = 1
+  end
+  object btnClear: TButton
+    Left = 552
+    Top = 444
+    Width = 76
+    Height = 25
+    Anchors = [akRight, akBottom]
+    Caption = 'Clear'
+    OnClick = btnClearClick
+    TabOrder = 2
+  end
+end
