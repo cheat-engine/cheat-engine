@@ -139,14 +139,38 @@ jobs:
           $code = $LASTEXITCODE
           Write-Host "lazbuild exit code: $code"
 
-          # Pull the compiler diagnostics out of the log for the job summary
-          $problems = $log | Select-String -Pattern '(Error|Fatal|Warning):' -CaseSensitive
-          if ($problems) {
-            "## Compiler messages (${{ matrix.name }})" | Out-File -Append $env:GITHUB_STEP_SUMMARY
-            '```' | Out-File -Append $env:GITHUB_STEP_SUMMARY
-            $problems | Select-Object -First 100 | ForEach-Object { $_.Line } |
-              Out-File -Append $env:GITHUB_STEP_SUMMARY
-            '```' | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          # Keep the whole log so it can be downloaded from the run
+          $log | Out-File -Encoding utf8 "build-${{ matrix.name }}.log"
+
+          function Add-Summary($text) { $text | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
+          function Add-Block($lines, $limit) {
+            Add-Summary '```'
+            $lines | Select-Object -First $limit | ForEach-Object { Add-Summary $_ }
+            if ($lines.Count -gt $limit) { Add-Summary "... $($lines.Count - $limit) more" }
+            Add-Summary '```'
+          }
+
+          # Lazarus' own units produce hundreds of warnings that say nothing about
+          # this repository, so the summary reports errors from anywhere but
+          # warnings only from Cheat Engine's own sources.
+          $errors = @($log | Select-String -Pattern '(Error|Fatal):' -CaseSensitive |
+                             ForEach-Object { $_.Line })
+          $ours   = @($log | Select-String -Pattern 'Cheat Engine\\' |
+                             Select-String -Pattern '(Warning|Note|Hint):' -CaseSensitive |
+                             ForEach-Object { $_.Line })
+
+          Add-Summary "## ${{ matrix.name }} — lazbuild exit code $code"
+
+          if ($errors.Count -gt 0) {
+            Add-Summary "### Errors ($($errors.Count))"
+            Add-Block $errors 60
+          } else {
+            Add-Summary '### No errors'
+          }
+
+          if ($ours.Count -gt 0) {
+            Add-Summary "### Warnings in Cheat Engine sources ($($ours.Count))"
+            Add-Block $ours 60
           }
 
           if ($code -ne 0) { exit $code }
@@ -162,6 +186,15 @@ jobs:
           } else {
             Write-Host "No bin directory was produced"
           }
+
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.name }}
+          path: build-${{ matrix.name }}.log
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload the executable
         if: success()
