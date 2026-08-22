@@ -829,6 +829,8 @@ var s: tstringlist;
     tid: dword;
     //el: TCEExceptionListArray;
 begin
+  ExternalReadOnlyRefuse('Injecting a library into the target process');
+
   outputdebugstring('cefuncproc.InjectDLL('''+dllname+''','''+functiontocall+''')');
   if MacIsArm64 then
   begin
@@ -1080,6 +1082,8 @@ var LoadLibraryPtr: pointer;
     errs: string;
     serr: boolean;
 begin
+  ExternalReadOnlyRefuse('Injecting a library into the target process');
+
   if alwaysforceload then
   begin
     forceLoadModule(dllname,functiontocall);

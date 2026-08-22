@@ -183,6 +183,9 @@ end;
 procedure TAbout.lblDBVMClick(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
 begin
+  //external read-only build: DBVM is disabled, clicking the label does nothing
+  exit;
+
   {$ifdef windows}
   //if not isRunningDBVM then
   begin

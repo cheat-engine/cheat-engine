@@ -2705,6 +2705,9 @@ begin
         f:=GetValue;
 
 
+        //external read-only build: activating a record must not write the value
+        //back, otherwise ticking the box would just beep and untick itself
+        if not ExternalReadOnlyMode then
         try
 
           SetValue(f);
@@ -2888,6 +2891,9 @@ var oldvalue, newvalue: string;
   olddecimalvalue, newdecimalvalue: qword;
   oldfloatvalue, newfloatvalue: double;
 begin
+  //external read-only build: freezing would keep writing to the target
+  exit;
+
   if (not fisgroupheader) and active and (VarType<>vtAutoAssembler) then
   begin
     try
@@ -3248,6 +3254,9 @@ var
 
   suspended: boolean;
 begin
+  //external read-only build: values are displayed, never written back
+  ExternalReadOnlyRefuse('Changing the value of an address');
+
   //check if it is a '(description)' notation
 
   unparsedvalue:=v;

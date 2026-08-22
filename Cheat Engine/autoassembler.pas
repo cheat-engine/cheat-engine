@@ -1784,6 +1784,11 @@ var i: integer=0;
     end;
 
 begin
+  //external read-only build: assembling into the target process is code injection.
+  //Syntax checking and scripts that target Cheat Engine itself stay available.
+  if (not syntaxcheckonly) and (not targetself) then
+    ExternalReadOnlyRefuse('Auto assembling into the target process');
+
   setlength(readmems,0);
   setlength(allocs,0);
   setlength(kallocs,0);

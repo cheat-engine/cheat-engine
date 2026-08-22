@@ -1,0 +1,207 @@
+name: Build Windows
+
+# Manual runs plus a build on every push to the working branches, so a broken
+# compile shows up on the commit that caused it.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - 'claude/**'
+  pull_request:
+
+env:
+  LAZARUS_VERSION: '2.2.2'
+  FPC_VERSION: '3.2.2'
+  LAZARUS_DIR: 'C:\lazarus'
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 64-bit
+            mode: Release 64-Bit
+            exe: cheatengine-x86_64.exe
+            cross: false
+            required: true
+          - name: 32-bit
+            mode: Release 32-Bit
+            exe: cheatengine-i386.exe
+            cross: true
+            required: false
+
+    name: ${{ matrix.name }}
+    # The 32-bit job needs a cross compiler and is informational only
+    continue-on-error: ${{ !matrix.required }}
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Cache the Lazarus installers
+        id: cache-installers
+        uses: actions/cache@v4
+        with:
+          path: installers
+          key: lazarus-${{ env.LAZARUS_VERSION }}-fpc-${{ env.FPC_VERSION }}-installers
+
+      - name: Download Lazarus
+        if: steps.cache-installers.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path installers | Out-Null
+
+          $base = 'https://downloads.sourceforge.net/project/lazarus/Lazarus%20Windows%2064%20bits/Lazarus%20' + $env:LAZARUS_VERSION
+          $files = @(
+            "lazarus-$env:LAZARUS_VERSION-fpc-$env:FPC_VERSION-win64.exe",
+            "lazarus-$env:LAZARUS_VERSION-fpc-$env:FPC_VERSION-cross-i386-win32-win64.exe"
+          )
+
+          foreach ($file in $files) {
+            $out = "installers\$file"
+            Write-Host "Downloading $file"
+            # SourceForge redirects to a mirror, so follow redirects and retry
+            curl.exe --fail --location --retry 5 --retry-delay 10 --retry-all-errors `
+                     --output $out "$base/$file"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to download $file" }
+            Write-Host ("  {0:N1} MB" -f ((Get-Item $out).Length / 1MB))
+          }
+
+      - name: Install Lazarus
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          function Install-Inno($path) {
+            Write-Host "Installing $path"
+            $p = Start-Process -FilePath $path -Wait -PassThru -ArgumentList `
+                 '/VERYSILENT', '/SP-', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$env:LAZARUS_DIR"
+            if ($p.ExitCode -ne 0) { throw "$path exited with $($p.ExitCode)" }
+          }
+
+          Install-Inno "installers\lazarus-$env:LAZARUS_VERSION-fpc-$env:FPC_VERSION-win64.exe"
+
+          if ('${{ matrix.cross }}' -eq 'true') {
+            Install-Inno "installers\lazarus-$env:LAZARUS_VERSION-fpc-$env:FPC_VERSION-cross-i386-win32-win64.exe"
+          }
+
+          if (-not (Test-Path "$env:LAZARUS_DIR\lazbuild.exe")) {
+            throw "lazbuild.exe not found under $env:LAZARUS_DIR"
+          }
+          & "$env:LAZARUS_DIR\lazbuild.exe" --version
+
+      - name: Register the packages Cheat Engine needs
+        shell: pwsh
+        run: |
+          # lazbuild resolves most bundled packages on its own, but the ones
+          # below are not linked by default in a fresh install.
+          $lazbuild = "$env:LAZARUS_DIR\lazbuild.exe"
+          $packages = @(
+            "$env:LAZARUS_DIR\components\virtualtreeview\laz.virtualtreeview_package.lpk",
+            "$env:LAZARUS_DIR\components\lazcontrols\lazcontrols.lpk",
+            "$env:LAZARUS_DIR\components\synedit\synedit.lpk",
+            "$env:LAZARUS_DIR\components\sqldb\sqldblaz.lpk",
+            "$env:LAZARUS_DIR\ideintf\ideintf.lpk"
+          )
+
+          foreach ($pkg in $packages) {
+            if (Test-Path $pkg) {
+              Write-Host "Linking $pkg"
+              & $lazbuild --add-package-link $pkg
+            } else {
+              Write-Host "Skipping missing $pkg"
+            }
+          }
+
+      - name: Build Cheat Engine (${{ matrix.mode }})
+        id: build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $lazbuild = "$env:LAZARUS_DIR\lazbuild.exe"
+
+          # Build the arguments up front: the mode name contains a space, and
+          # letting PowerShell splat it inline splits it into two arguments.
+          $mode    = '${{ matrix.mode }}'
+          $project = Join-Path $PWD 'Cheat Engine\cheatengine.lpi'
+          $lazArgs = @('--build-all', '--recursive', "--build-mode=$mode", $project)
+
+          Write-Host "lazbuild $($lazArgs -join ' ')"
+
+          # --build-all forces a full rebuild so a stale unit can not mask an error
+          & $lazbuild @lazArgs 2>&1 | Tee-Object -Variable log
+
+          $code = $LASTEXITCODE
+          Write-Host "lazbuild exit code: $code"
+
+          # Keep the whole log so it can be downloaded from the run
+          $log | Out-File -Encoding utf8 "build-${{ matrix.name }}.log"
+
+          function Add-Summary($text) { $text | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
+          function Add-Block($lines, $limit) {
+            Add-Summary '```'
+            $lines | Select-Object -First $limit | ForEach-Object { Add-Summary $_ }
+            if ($lines.Count -gt $limit) { Add-Summary "... $($lines.Count - $limit) more" }
+            Add-Summary '```'
+          }
+
+          # Lazarus' own units produce hundreds of warnings that say nothing about
+          # this repository, so the summary reports errors from anywhere but
+          # warnings only from Cheat Engine's own sources.
+          $errors = @($log | Select-String -Pattern '(Error|Fatal):' -CaseSensitive |
+                             ForEach-Object { $_.Line })
+          $ours   = @($log | Select-String -Pattern 'Cheat Engine\\' |
+                             Select-String -Pattern '(Warning|Note|Hint):' -CaseSensitive |
+                             ForEach-Object { $_.Line })
+
+          Add-Summary "## ${{ matrix.name }} — lazbuild exit code $code"
+
+          if ($errors.Count -gt 0) {
+            Add-Summary "### Errors ($($errors.Count))"
+            Add-Block $errors 60
+          } else {
+            Add-Summary '### No errors'
+          }
+
+          if ($ours.Count -gt 0) {
+            Add-Summary "### Warnings in Cheat Engine sources ($($ours.Count))"
+            Add-Block $ours 60
+          }
+
+          if ($code -ne 0) { exit $code }
+
+      - name: Show what was produced
+        if: always()
+        shell: pwsh
+        run: |
+          $bin = "Cheat Engine\bin"
+          if (Test-Path $bin) {
+            Get-ChildItem -Path $bin -Filter *.exe -Recurse |
+              Select-Object FullName, Length, LastWriteTime | Format-Table -AutoSize
+          } else {
+            Write-Host "No bin directory was produced"
+          }
+
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.name }}
+          path: build-${{ matrix.name }}.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload the executable
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cheatengine-${{ matrix.name }}
+          path: |
+            Cheat Engine/bin/*.exe
+          if-no-files-found: error
+          retention-days: 14

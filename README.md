@@ -8,6 +8,30 @@
 
 Cheat Engine is a development environment focused on modding games and applications for personal use.
 
+## This fork: external, read-only build
+
+This fork is a deliberately reduced build of Cheat Engine. It inspects a target
+process from the outside and never modifies it.
+
+What it still does:
+
+  * scan for values, browse memory, follow pointers, disassemble and inspect structures
+  * read the target's memory through the DBK kernel driver
+
+What is disabled:
+
+  * **writing target memory** — changing a value, freezing an address, editing
+    bytes in the hex view and assembling over an instruction all refuse
+  * **injection** — Inject DLL, auto assembler scripts aimed at the target,
+    remote threads, the speedhack, the mono/.NET data collectors and the
+    D3D/OpenGL overlays
+  * **DBVM** — the hypervisor is never loaded and reports itself as unavailable
+
+Writes into Cheat Engine's own process (`targetself` scripts) still work, and
+plugins are handed a writer that refuses instead of the raw one. The disabled
+code is left in the tree rather than deleted; `ExternalReadOnlyMode` in
+`NewKernelHandler.pas` is the central switch.
+
 
 # Download
 

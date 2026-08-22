@@ -607,6 +607,9 @@ var
 
 begin
   {$IFNDEF STANDALONEHV}
+  //external read-only build: memory is displayed, never edited in place
+  exit;
+
   if not isediting then exit;
 
   b:=getByte(selected,unreadable);

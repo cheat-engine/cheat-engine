@@ -2199,6 +2199,9 @@ var
   input: Pinput;
   r:uint64;
 begin
+  //external read-only build: ceserver would load the module into the target
+  ExternalReadOnlyRefuse('Injecting a library into the target process');
+
   result:=false;
   if isNetworkHandle(hProcess) then
   begin
@@ -2235,6 +2238,9 @@ var
   input: Pinput;
   r:uint64;
 begin
+  //external read-only build: ceserver would load the module into the target
+  ExternalReadOnlyRefuse('Injecting a library into the target process');
+
   OutputDebugString('TCEConnection.loadModule('+modulepath+')');
   result:=false;
    if isNetworkHandle(hProcess) then
@@ -2268,6 +2274,9 @@ var
 
   r:uint32;
 begin
+  //external read-only build: ceserver would inject the extension into the target
+  ExternalReadOnlyRefuse('Loading the ceserver extension into the target process');
+
   result:=false;
 
   if isNetworkHandle(hProcess) then

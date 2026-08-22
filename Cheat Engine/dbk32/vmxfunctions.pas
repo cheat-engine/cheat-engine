@@ -1052,6 +1052,9 @@ var vmcallinfo: record
   command: dword;
 end;
 begin
+  //external read-only build: DBVM is disabled, report it as not present
+  result:=0;
+  exit;
 
   if (vmx_password1=0) and (vmx_password2=0) and (vmx_password3=0) then
   begin
@@ -1196,19 +1199,8 @@ var vmcallinfo: packed record
   nopagefault: dword;
 end;
 begin
-  vmcallinfo.structsize:=sizeof(vmcallinfo);
-  vmcallinfo.level2pass:=vmx_password2;
-  vmcallinfo.command:=VMCALL_WRITEPHYSICALMEMORY;
-  vmcallinfo.destinationPA:=PhysicalAddress;
-  vmcallinfo.size:=size;
-  vmcallinfo.sourceVA:=ptrUint(source);
-  vmcallinfo.nopagefault:=0; //I like pagefaults
-  
-  try
-    result:=size-vmcall(@vmcallinfo);
-  except
-    result:=0;
-  end;
+  //external read-only build: DBVM is disabled and never writes memory
+  result:=0;
 end;
 
 function dbvm_read_physical_memory(PhysicalAddress: UINT64; destination: pointer; size: integer): dword; stdcall;
