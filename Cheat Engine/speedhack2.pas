@@ -116,6 +116,9 @@ var i: integer;
     error: string;
 
 begin
+  //external read-only build: the speedhack works by injecting a library into the target
+  ExternalReadOnlyRefuse('The speedhack');
+
   for i:=0 to length(speedhackCallbacks)-1 do
   begin
     if assigned(speedhackCallbacks[i].OnActivate) then

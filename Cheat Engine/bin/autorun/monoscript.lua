@@ -444,6 +444,12 @@ end
 
 
 function LaunchMonoDataCollector(internalReconnectDisconnectEachTime)
+  --external read-only build: the mono data collector is injected into the target
+  if inMainThread() then
+    messageDialog(translate('The mono features are not available in this external read-only build of Cheat Engine'), mtError, mbOK)
+  end
+  do return nil end
+
   if debug_isBroken() then
     if inMainThread() then   
       messageDialog(translate('You can not use this while the process is frozen'), mtError, mbOK)

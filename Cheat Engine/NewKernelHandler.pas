@@ -724,6 +724,11 @@ function Is64BitProcess(processhandle: THandle): boolean;
 //I could of course have made it a parameter thing, but I'm lazy
 
 
+//External read-only build: refuse a feature that would modify the target process
+procedure ExternalReadOnlyRefuse(const feature: string);
+//True when hProcess refers to Cheat Engine itself instead of the target process
+function ExternalReadOnlyIsSelf(hProcess: THandle): boolean;
+
 function WriteProcessMemory(hProcess: THandle; const lpBaseAddress: Pointer; lpBuffer: Pointer; nSize: DWORD; var lpNumberOfBytesWritten: PTRUINT): BOOL; stdcall;
 function ReadProcessMemory(hProcess: THandle; lpBaseAddress, lpBuffer: Pointer; nSize: size_t; var lpNumberOfBytesRead: PTRUINT): BOOL; stdcall;
 function VirtualQueryEx(hProcess: THandle; lpAddress: Pointer; var lpBuffer: TMemoryBasicInformation; dwLength: DWORD): DWORD; stdcall;
@@ -764,6 +769,14 @@ var
 
   defaultRPM: pointer;
   defaultWPM: pointer;
+
+  //External read-only build: while true every write to a target process is
+  //refused at the central choke point. Reading is unaffected.
+  ExternalReadOnlyMode: boolean;
+
+  //Handed to plugins instead of WriteProcessMemoryActual, so a plugin can not
+  //reach the raw writer and bypass the read-only guard
+  WriteProcessMemoryBlocked: TWriteProcessMemory;
   //WriteProcessMemory64  :TWriteProcessMemory64;
 
   GetThreadContext      :TGetThreadContext;
@@ -1365,6 +1378,13 @@ var
 
   blocksize: integer;
 begin
+  if ExternalReadOnlyMode then
+  begin
+    //external read-only build: never modify the target process
+    lpNumberOfBytesWritten:=0;
+    exit(false);
+  end;
+
   if not verifyAddress(qword(lpBaseAddress)) then
   begin
     lpNumberOfBytesWritten:=0;
@@ -1400,6 +1420,31 @@ end;
 
 
 
+function ExternalReadOnlyWPMStub(hProcess: THandle; const lpBaseAddress: Pointer; lpBuffer: Pointer; nSize: size_t; var lpNumberOfBytesWritten: PTRUINT): BOOL; stdcall;
+begin
+  //external read-only build: writing the target process is never allowed
+  lpNumberOfBytesWritten:=0;
+  result:=false;
+end;
+
+function ExternalReadOnlyIsSelf(hProcess: THandle): boolean;
+begin
+  //the pseudo handle returned by GetCurrentProcess, used by targetself scripts
+  result:=hProcess=THandle(-1);
+
+  {$ifdef windows}
+  //GetProcessId is a function pointer here and is not always resolved yet
+  if (not result) and assigned(GetProcessId) then
+    result:=GetProcessId(hProcess)=GetCurrentProcessId;
+  {$endif}
+end;
+
+procedure ExternalReadOnlyRefuse(const feature: string);
+begin
+  raise exception.create(feature+' is not available in this build.'#13#10+
+                         'This is an external read-only build of Cheat Engine: it only reads the target process, it never modifies it and never injects into it.');
+end;
+
 function WriteProcessMemory(hProcess: THandle; const lpBaseAddress: Pointer; lpBuffer: Pointer; nSize: DWORD; var lpNumberOfBytesWritten: PTRUINT): BOOL; stdcall;
 var
 {$ifndef STANDALONECH}
@@ -1408,6 +1453,14 @@ var
   x: PTRUINT;
   cr3: ptruint;
 begin
+  //external read-only build: never modify the target process.
+  //Writes into Cheat Engine itself (targetself scripts) stay allowed.
+  if ExternalReadOnlyMode and (not ExternalReadOnlyIsSelf(hProcess)) then
+  begin
+    lpNumberOfBytesWritten:=0;
+    exit(false);
+  end;
+
    {$ifndef darwin}
   if not verifyAddress(qword(lpBaseAddress)) then
   begin
@@ -1607,6 +1660,9 @@ var
   signed: BOOL;
   r: string;
 begin
+  //external read-only build: DBVM is disabled and is never loaded
+  exit(false);
+
 {$if defined(windows) and not defined(STANDALONECH)}
   result:=isRunningDBVM;
   if result then exit;
@@ -1657,11 +1713,9 @@ end;
 
 function isRunningDBVM: boolean;
 begin
-{$if defined(windows) and not defined(STANDALONECH)}
-  result:=dbvm_version>0;
-{$else}
+  //external read-only build: DBVM is disabled, so every DBVM feature reports
+  //itself as unavailable and the matching menu entries stay hidden
   result:=false;
-{$endif}
 end;
 
 
@@ -1750,7 +1804,10 @@ end;
 function isDBVMCapable: boolean;
 var a,b,c,d: dword;
 begin
+  //external read-only build: DBVM is disabled, never offer to load it
   result:=false;
+  exit;
+
   {$IFDEF windows}
   if not isRunningDBVM then
   begin
@@ -2403,6 +2460,9 @@ resourcestring
 {$endif}
 
 initialization
+  ExternalReadOnlyMode:=true;
+  WriteProcessMemoryBlocked:=@ExternalReadOnlyWPMStub;
+
   VirtualQueryEx_StartCache:=VirtualQueryEx_StartCache_stub;
   VirtualQueryEx_EndCache:=VirtualQueryEx_EndCache_stub;
 

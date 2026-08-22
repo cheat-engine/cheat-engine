@@ -62,7 +62,7 @@ end;
 
 constructor TRemoteThread.create(address: ptruint; parameter: ptruint);
 begin
-  h:=CreateRemoteThread(processhandle, nil, 0, pointer(address), pointer(parameter), 0, tid);
+  ExternalReadOnlyRefuse('Creating a remote thread in the target process');
 end;
 
 function remotethread_waitForThread(L: PLua_State): integer; cdecl;

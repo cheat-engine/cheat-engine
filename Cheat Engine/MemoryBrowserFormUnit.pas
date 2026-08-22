@@ -3661,6 +3661,8 @@ var assemblercode,desc,s: string;
     jmp1target: ptruint;
     {$endif}
 begin
+  //external read-only build: assembling replaces instructions in the target
+  ExternalReadOnlyRefuse('Assembling code into the target process');
 
   //make sure it doesnt have a breakpoint
   address:=disassemblerview.SelectedAddress;
@@ -4108,6 +4110,8 @@ var startaddress: ptrUint;
     start:string;
     param:string;
 begin
+  ExternalReadOnlyRefuse('Creating a remote thread in the target process');
+
   start:=IntToHex(disassemblerview.SelectedAddress,8);
   param:='0';
   if not InputQuery(rsCreateRemoteThread, rsWhatWillBeTheStartaddressOfThisThread, start) then exit;
@@ -4223,6 +4227,7 @@ var dll: string;
     functionname: string;
     dllList: tstringlist;
 begin
+  ExternalReadOnlyRefuse('Injecting a library into the target process');
 
   functionname:='';
   dll:='';

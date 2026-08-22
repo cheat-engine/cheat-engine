@@ -1878,7 +1878,8 @@ begin
   //pointers to the address that contains the pointers to the functions
   {$ifdef windows}
   exportedfunctions.ReadProcessMemory:=@@ReadProcessMemoryActual;
-  exportedfunctions.WriteProcessMemory:=@@WriteProcessMemoryActual;
+  //external read-only build: hand out the refusing writer, not the raw one
+  exportedfunctions.WriteProcessMemory:=@@WriteProcessMemoryBlocked;
   exportedfunctions.GetThreadContext:=@@GetThreadContext;
   exportedfunctions.SetThreadContext:=@@SetThreadContext;
   exportedfunctions.SuspendThread:=@@SuspendThread;

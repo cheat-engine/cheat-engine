@@ -1345,11 +1345,9 @@ var ao: array [0..511] of byte;
     bufpointer2: pointer;
     towrite: dword;
 begin
-  if vmx_loaded and (dbvm_version>=$ce00000a) then
-  begin
-    NumberOfBytesWritten:=dbvm_write_physical_memory(qword(lpBaseAddress), lpBuffer, nSize);
-    exit(NumberOfBytesWritten=nSize);
-  end;
+  //external read-only build: physical memory is never written
+  NumberOfBytesWritten:=0;
+  exit(false);
 
 
   result:=false;
@@ -1636,6 +1634,14 @@ var ao: array [0..511] of byte;
     l: THandleListEntry;
     validhandle: boolean;
 begin
+  //external read-only build: the driver is used for reading only.
+  //Writes into Cheat Engine itself (targetself scripts) stay allowed.
+  if not NewKernelHandler.ExternalReadOnlyIsSelf(hProcess) then
+  begin
+    NumberOfBytesWritten:=0;
+    exit(false);
+  end;
+
   result:=false;
   NumberOfByteswritten:=0;
   //find the hprocess in the handlelist, if it isn't use the normal method (I could of course use NtQueryProcessInformation but it's undocumented and I'm too lazy to dig it up
@@ -2890,6 +2896,9 @@ end;
 
 procedure LaunchDBVM(cpuid: integer); stdcall;
 begin
+  //external read-only build: the DBVM hypervisor is never launched
+  exit;
+
   LoadDBK32;
 
   OutputDebugString('LaunchDBVM('+inttostr(cpuid)+') Before check');
