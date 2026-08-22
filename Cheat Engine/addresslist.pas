@@ -1149,6 +1149,10 @@ var
   frmMemrecCombobox: TfrmMemrecCombobox;
 begin
   try
+    //external read-only build: say why up front, otherwise the failing SetValue
+    //below is reported as "the value could not be parsed"
+    ExternalReadOnlyRefuse('Changing the value of an address');
+
     if memrec.DropDownCount=0 then
     begin
       value:=AnsiToUtf8(memrec.value);

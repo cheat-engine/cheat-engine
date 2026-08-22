@@ -1893,8 +1893,9 @@ begin
   exportedfunctions.VirtualProtect:=@@VirtualProtect;
   exportedfunctions.VirtualProtectEx:=@@VirtualProtectEx;
   exportedfunctions.VirtualQueryEx:=@@VirtualQueryExActual;
-  exportedfunctions.VirtualAllocEx:=@@VirtualAllocEx;
-  exportedfunctions.CreateRemoteThread:=@@CreateRemoteThread;
+  //external read-only build: hand out refusing stubs, not the raw primitives
+  exportedfunctions.VirtualAllocEx:=@@VirtualAllocExBlocked;
+  exportedfunctions.CreateRemoteThread:=@@CreateRemoteThreadBlocked;
   exportedfunctions.OpenThread:=@@OpenThread;
   exportedfunctions.GetPEProcess:=@GetPEProcess;
   exportedfunctions.GetPEThread:=@GetPEThread;

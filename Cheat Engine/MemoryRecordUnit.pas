@@ -2705,6 +2705,9 @@ begin
         f:=GetValue;
 
 
+        //external read-only build: activating a record must not write the value
+        //back, otherwise ticking the box would just beep and untick itself
+        if not ExternalReadOnlyMode then
         try
 
           SetValue(f);

@@ -448,7 +448,8 @@ function LaunchMonoDataCollector(internalReconnectDisconnectEachTime)
   if inMainThread() then
     messageDialog(translate('The mono features are not available in this external read-only build of Cheat Engine'), mtError, mbOK)
   end
-  do return nil end
+  --callers test the result against 0, so keep that contract
+  do return 0 end
 
   if debug_isBroken() then
     if inMainThread() then   

@@ -774,9 +774,13 @@ var
   //refused at the central choke point. Reading is unaffected.
   ExternalReadOnlyMode: boolean;
 
-  //Handed to plugins instead of WriteProcessMemoryActual, so a plugin can not
-  //reach the raw writer and bypass the read-only guard
+  //Handed to plugins instead of the real writer/allocator/thread creator, so a
+  //plugin can not reach the raw ones and bypass the read-only guard
   WriteProcessMemoryBlocked: TWriteProcessMemory;
+  {$ifdef windows}
+  VirtualAllocExBlocked: TVirtualAllocEx;
+  CreateRemoteThreadBlocked: TCreateRemoteThread;
+  {$endif}
   //WriteProcessMemory64  :TWriteProcessMemory64;
 
   GetThreadContext      :TGetThreadContext;
@@ -1426,6 +1430,21 @@ begin
   lpNumberOfBytesWritten:=0;
   result:=false;
 end;
+
+{$ifdef windows}
+function ExternalReadOnlyVAEStub(hProcess: THandle; lpAddress: Pointer; dwSize, flAllocationType: DWORD; flProtect: DWORD): Pointer; stdcall;
+begin
+  //external read-only build: never allocate memory inside the target process
+  result:=nil;
+end;
+
+function ExternalReadOnlyCRTStub(hProcess: THandle; lpThreadAttributes: Pointer; dwStackSize: DWORD; lpStartAddress: TFNThreadStartRoutine; lpParameter: Pointer; dwCreationFlags: DWORD; var lpThreadId: DWORD): THandle; stdcall;
+begin
+  //external read-only build: never run code inside the target process
+  lpThreadId:=0;
+  result:=0;
+end;
+{$endif}
 
 function ExternalReadOnlyIsSelf(hProcess: THandle): boolean;
 begin
@@ -2462,6 +2481,10 @@ resourcestring
 initialization
   ExternalReadOnlyMode:=true;
   WriteProcessMemoryBlocked:=@ExternalReadOnlyWPMStub;
+  {$ifdef windows}
+  VirtualAllocExBlocked:=@ExternalReadOnlyVAEStub;
+  CreateRemoteThreadBlocked:=@ExternalReadOnlyCRTStub;
+  {$endif}
 
   VirtualQueryEx_StartCache:=VirtualQueryEx_StartCache_stub;
   VirtualQueryEx_EndCache:=VirtualQueryEx_EndCache_stub;

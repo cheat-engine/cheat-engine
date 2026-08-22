@@ -62,7 +62,10 @@ end;
 
 constructor TRemoteThread.create(address: ptruint; parameter: ptruint);
 begin
-  ExternalReadOnlyRefuse('Creating a remote thread in the target process');
+  //external read-only build: no thread is ever created in the target process.
+  //Leaving h at 0 makes the caller report the failure to lua instead of raising
+  //an exception through lua's C frames
+  h:=0;
 end;
 
 function remotethread_waitForThread(L: PLua_State): integer; cdecl;
