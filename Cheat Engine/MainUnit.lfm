@@ -20,7 +20,7 @@ object MainForm: TMainForm
   OnDropFiles = FormDropFiles
   OnShow = FormShow
   Position = poScreenCenter
-  LCLVersion = '2.2.2.0'
+  LCLVersion = '2.2.6.0'
   Scaled = False
   object Splitter1: TSplitter
     Cursor = crVSplit
@@ -91,7 +91,7 @@ object MainForm: TMainForm
       Left = 290
       Height = 30
       Top = 1
-      Width = 154
+      Width = 155
       Alignment = taCenter
       Caption = 'This table has been signed by'#13#10'Someone'
       ParentColor = False
@@ -141,7 +141,7 @@ object MainForm: TMainForm
       AnchorSideLeft.Control = scanvalue
       AnchorSideTop.Control = btnNewScan
       AnchorSideTop.Side = asrBottom
-      Left = 406
+      Left = 407
       Height = 15
       Top = 79
       Width = 56
@@ -158,7 +158,7 @@ object MainForm: TMainForm
       Left = 352
       Height = 15
       Top = 128
-      Width = 52
+      Width = 53
       Anchors = [akTop, akRight]
       BorderSpacing.Right = 2
       Caption = 'Scan Type'
@@ -172,7 +172,7 @@ object MainForm: TMainForm
       Left = 349
       Height = 15
       Top = 153
-      Width = 55
+      Width = 56
       Anchors = [akTop, akRight]
       BorderSpacing.Right = 2
       Caption = 'Value Type'
@@ -264,7 +264,7 @@ object MainForm: TMainForm
     object btnNewScan: TButton
       AnchorSideLeft.Control = gbScanOptions
       AnchorSideTop.Control = Foundlist3
-      Left = 406
+      Left = 407
       Height = 25
       Top = 46
       Width = 76
@@ -282,7 +282,7 @@ object MainForm: TMainForm
       AnchorSideTop.Control = lblcompareToSavedScan
       AnchorSideTop.Side = asrBottom
       AnchorSideRight.Control = Panel9
-      Left = 406
+      Left = 407
       Height = 187
       Top = 212
       Width = 200
@@ -356,11 +356,11 @@ object MainForm: TMainForm
           AnchorSideTop.Control = Panel2
           AnchorSideRight.Control = Panel2
           AnchorSideRight.Side = asrBottom
-          Left = 117
+          Left = 118
           Height = 19
           Hint = 'Unchecked:'#13#10'Do not scan executable memory'#13#10#13#10'Checked:'#13#10'Only scan executable memory'#13#10#13#10'Gray:'#13#10'Don''t care if it''s executable or not'
           Top = 0
-          Width = 77
+          Width = 76
           AllowGrayed = True
           Anchors = [akTop, akRight]
           BorderSpacing.Right = 2
@@ -611,10 +611,10 @@ object MainForm: TMainForm
       AnchorSideLeft.Side = asrBottom
       AnchorSideTop.Control = Foundlist3
       AnchorSideRight.Control = btnNewScan
-      Left = 492
+      Left = 493
       Height = 25
       Top = 46
-      Width = 79
+      Width = 78
       AutoSize = True
       BorderSpacing.Left = 10
       Caption = 'Next Scan'
@@ -628,7 +628,7 @@ object MainForm: TMainForm
       AnchorSideTop.Control = pnlScanValueOptions
       AnchorSideTop.Side = asrBottom
       AnchorSideRight.Control = Panel9
-      Left = 406
+      Left = 407
       Height = 23
       Top = 124
       Width = 200
@@ -660,7 +660,7 @@ object MainForm: TMainForm
       AnchorSideTop.Control = ScanType
       AnchorSideTop.Side = asrBottom
       AnchorSideRight.Control = Panel9
-      Left = 406
+      Left = 407
       Height = 23
       Top = 149
       Width = 200
@@ -732,10 +732,10 @@ object MainForm: TMainForm
       AnchorSideTop.Control = ScanText
       AnchorSideTop.Side = asrBottom
       AnchorSideRight.Control = andlabel
-      Left = 406
+      Left = 407
       Height = 23
       Top = 94
-      Width = 217
+      Width = 216
       Anchors = [akTop, akLeft, akRight]
       BorderSpacing.Right = 5
       Enabled = False
@@ -1163,7 +1163,7 @@ object MainForm: TMainForm
       AnchorSideTop.Control = scanvalue
       AnchorSideTop.Side = asrCenter
       AnchorSideRight.Control = scanvalue
-      Left = 340
+      Left = 341
       Height = 38
       Top = 86
       Width = 63
@@ -1214,11 +1214,11 @@ object MainForm: TMainForm
         AnchorSideTop.Side = asrCenter
         AnchorSideRight.Control = pnlScanValueOptions
         AnchorSideRight.Side = asrBottom
-        Left = 22
+        Left = 23
         Height = 19
         Hint = 'When checked the value you type in is hexadecimal'
         Top = 10
-        Width = 41
+        Width = 40
         HelpContext = 7
         Alignment = taLeftJustify
         Anchors = [akTop, akRight]
@@ -1234,15 +1234,15 @@ object MainForm: TMainForm
       AnchorSideTop.Control = ScanType
       AnchorSideRight.Control = Panel5
       AnchorSideRight.Side = asrBottom
-      Left = 612
+      Left = 613
       Height = 368
       Top = 124
-      Width = 122
+      Width = 121
       Anchors = [akTop, akRight]
       AutoSize = True
       BevelOuter = bvNone
       ClientHeight = 368
-      ClientWidth = 122
+      ClientWidth = 121
       TabOrder = 8
       object pnlScanOptions: TPanel
         AnchorSideLeft.Control = Panel9
@@ -1252,12 +1252,12 @@ object MainForm: TMainForm
         Left = 0
         Height = 228
         Top = 0
-        Width = 122
+        Width = 121
         AutoSize = True
         BorderSpacing.Bottom = 4
         BevelOuter = bvNone
         ClientHeight = 228
-        ClientWidth = 122
+        ClientWidth = 121
         Constraints.MinHeight = 100
         TabOrder = 0
         object pnlFloat: TPanel
@@ -1268,11 +1268,11 @@ object MainForm: TMainForm
           Left = 0
           Height = 57
           Top = 152
-          Width = 122
+          Width = 121
           AutoSize = True
           BevelOuter = bvNone
           ClientHeight = 57
-          ClientWidth = 122
+          ClientWidth = 121
           TabOrder = 5
           object rt3: TRadioButton
             Tag = 2
@@ -1281,7 +1281,7 @@ object MainForm: TMainForm
             Left = 0
             Height = 19
             Top = 38
-            Width = 73
+            Width = 74
             Caption = 'Truncated'
             OnChange = rtChange
             TabOrder = 2
@@ -1302,7 +1302,7 @@ object MainForm: TMainForm
             Left = 0
             Height = 19
             Top = 19
-            Width = 122
+            Width = 121
             Caption = 'Rounded (extreme)'
             Checked = True
             OnChange = rtChange
@@ -1317,7 +1317,7 @@ object MainForm: TMainForm
           Left = 0
           Height = 19
           Top = 114
-          Width = 57
+          Width = 58
           Caption = 'UTF-16'
           OnChange = cbUnicodeChange
           TabOrder = 3
@@ -1717,7 +1717,7 @@ object MainForm: TMainForm
       AnchorSideLeft.Control = VarType
       AnchorSideTop.Control = VarType
       AnchorSideTop.Side = asrBottom
-      Left = 406
+      Left = 407
       Height = 19
       Top = 172
       Width = 168
@@ -1731,10 +1731,10 @@ object MainForm: TMainForm
       AnchorSideLeft.Side = asrCenter
       AnchorSideTop.Control = cbCompareToSavedScan
       AnchorSideTop.Side = asrBottom
-      Left = 470
+      Left = 473
       Height = 15
       Top = 191
-      Width = 40
+      Width = 36
       Caption = '<xxxx>'
       ParentColor = False
       Visible = False

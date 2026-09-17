@@ -217,7 +217,6 @@ void CPipeServer::FreeString(char* value)
 		free(value);
 }
 
-
 void CPipeServer::CreatePipeandWaitForconnect(void)
 {
 	//OutputDebugStringA((char*)"CreatePipeandWaitForconnect called\n");
@@ -343,11 +342,8 @@ char* findModulePath(char* modulename)
 }
 #endif
 
-
 void CPipeServer::InitMono()
 {
-
-
 	OutputDebugStringA((char*)"CPipeServer::InitMono");
 	il2cpp = FALSE;
 
@@ -398,8 +394,6 @@ void CPipeServer::InitMono()
 
 #ifdef _WINDOWS
 	HMODULE hMono = GetModuleHandleA("mono.dll");
-
-
 
 	if (!hMono)
 	{
@@ -1367,7 +1361,6 @@ void CPipeServer::EnumImplementedInterfacesOfClass()
 	
 }
 
-
 void CPipeServer::EnumMethodsInClass()
 {
 	void* c = (void*)ReadQword();
@@ -1602,7 +1595,6 @@ void CPipeServer::GetMethodClass()
 	void* result = mono_method_get_class(method);
 	WriteQword((UINT_PTR)result);
 }
-
 
 void CPipeServer::GetKlassName()
 {
@@ -1935,7 +1927,6 @@ void CPipeServer::GetClassNestingType(void)
 	WriteQword(nestingtype);
 }
 
-
 void CPipeServer::GetClassImage(void)
 {
 	UINT_PTR image = 0;
@@ -2011,7 +2002,6 @@ void CPipeServer::UnBoxMonoObject()
 	WriteQword(object ? (UINT64)mono_object_unbox(object) : 0);
 	
 }
-
 
 void CPipeServer::GetVTableFromClass(void)
 {
@@ -2943,7 +2933,6 @@ void CPipeServer::GetStaticFieldValue()
 	WriteQword(val.a);
 }
 
-
 void CPipeServer::SetStaticFieldValue()
 {
 	void* Vtable = (void*)ReadQword();
@@ -2962,11 +2951,8 @@ void CPipeServer::SetStaticFieldValue()
 	}
 }
 
-
-
 void CPipeServer::Start(void)
 {
-
 	BYTE command;
     
     debug_status=6;
@@ -2984,8 +2970,6 @@ void CPipeServer::Start(void)
 
 		try
 		{
-
-
 			while (TRUE)
 			{
 				command = ReadByte();
@@ -3006,7 +2990,6 @@ void CPipeServer::Start(void)
 
 				if (limitedConnection)
 					ConnectThreadToMonoRuntime();
-
 
 				switch (command)
 				{
@@ -3140,7 +3123,6 @@ void CPipeServer::Start(void)
 #else
 
 #endif
-						
 					}
 					return;
 

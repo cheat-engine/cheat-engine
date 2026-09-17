@@ -1132,6 +1132,8 @@ begin
 
         injectionlocation:=VirtualAllocEx(processhandle,nil,4096,MEM_RESERVE or MEM_COMMIT,PAGE_EXECUTE_READWRITE);
 
+        //showmessage( 'injectionlocation ' + IntToHex(ptrUint(injectionlocation),16) );
+
         if allocsAddToUnexpectedExceptionList then
           AddUnexpectedExceptionRegion(ptruint(injectionlocation),4096);
 
@@ -1343,7 +1345,12 @@ begin
         end
         else
         begin
+                                               
+        //showmessage( 'createremotethread startaddress ' + inttohex( ptrUint(startaddress), 16 ) );
           threadhandle:=createremotethread(processhandle,nil,0,pointer(startaddress),nil,0,tid);
+
+          sleep(1000);
+        //showmessage( 'createremotethread threadhandle ' + inttohex( ptrUint(threadhandle), 16 ) );
           if threadhandle=0 then raise exception.Create(rsFailedToExecuteTheDllLoader);
 
           counter:=10000 div 10;

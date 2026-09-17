@@ -3008,12 +3008,12 @@ var
   DoNotOpenAssociatedTable: boolean;
   //set to true if the table had AA scripts enabled or the code list had nopped instruction
 begin
-  if MainThreadID <> GetCurrentThreadId then
-  begin
-    currentexceptionerror:='openProcessEpilogue wasn''t called from the main GUI thread. Do not do this!';
-    tthread.Synchronize(nil, @ShowError);
-    exit;
-  end;
+  //if MainThreadID <> GetCurrentThreadId then
+  //begin
+  //  currentexceptionerror:='openProcessEpilogue wasn''t called from the main GUI thread. Do not do this!';
+  //  tthread.Synchronize(nil, @ShowError);
+  //  exit;
+  //end;
 
   if getConnection<>nil then
     updateNetworkOptions;
@@ -3290,7 +3290,7 @@ begin
   oldprocess := processID;
   oldprocesshandle := processhandle;
 
-  if Processwindow = nil then
+  //if Processwindow = nil then
     ProcessWindow := TProcessWindow.Create(application);
 
   resu := ProcessWindow.ShowModal;

@@ -27,7 +27,7 @@
       <AutoIncrementBuild Value="True"/>
       <MajorVersionNr Value="7"/>
       <MinorVersionNr Value="5"/>
-      <BuildNr Value="7712"/>
+      <BuildNr Value="7762"/>
       <Language Value="041C"/>
       <CharSet Value="04B0"/>
       <StringTable CompanyName="Cheat Engine" FileDescription="Cheat Engine" ProductVersion="7.5"/>
@@ -90,8 +90,11 @@
 -dDBVMFORAMDISWORKING
 -dNESTEDSTRUCTURES
 -dTHREADNAMESUPPORT
+-dFxORCEDDARKMODE
 -donebytejumps
--dNoODS"/>
+-dNoODS
+-dDEBUGTHREADERRORS
+-dXDEBUG"/>
             <OtherDefines Count="20">
               <Define0 Value="NOTMULTITHREADED"/>
               <Define1 Value="benchmarkps"/>

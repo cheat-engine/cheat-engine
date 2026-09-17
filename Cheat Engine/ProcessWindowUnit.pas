@@ -1190,6 +1190,7 @@ var
   s: string;
   i: integer;
 begin
+
   if getconnection<>nil then
     tabheader.ShowTabs:=true;
 

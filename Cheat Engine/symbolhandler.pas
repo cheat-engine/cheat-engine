@@ -803,15 +803,21 @@ var need:dword;
     offset: integer;
 
     path: pchar;
+    o:integer;
 {$ENDIF}
 begin
   {$ifdef windows}
   need:=0;
-
+  o:= 0;
   modulelisttype:=LIST_MODULES_ALL;
 
   EnumProcessModulesEx(thisprocesshandle,nil,0,need, modulelisttype);
   getmem(x,need);
+         //if loadmodule then
+         // begin
+         //   messageboxa(0, pchar( 'loadmodule ' + inttostr(need) ), '', 0 );
+         //   end;
+  //messageboxa(0, pchar( 'need ' + inttostr(need) ), '', 0 );
   try
     if EnumProcessModulesEx(thisprocesshandle,@x[0],need,need, modulelisttype) then
     begin
@@ -842,6 +848,11 @@ begin
           mi.SizeOfStruct:=sizeof(mi);
           if SymGetModuleInfo(thisprocesshandle, ptruint(x[i]), @mi) then
           begin
+            //if (o=0) then
+            //begin
+            //   
+            //   messageboxa(0, pchar( 'need ' + inttostr(need) ), '', 0 );
+            //end;
             if mi.SymType in [SymExport, SymNone] then
             begin
               setlength(modulelist.withoutdebuginfo,length(modulelist.withoutdebuginfo)+1);
@@ -6030,7 +6041,10 @@ begin
     //There doesn't seem to be a way to make two lists, 32-bit, then 64-bit, and combine them afterwards
     //So for now I just check if it's a system dll, and if so, if it's in the wow64 folder or not
     ths:=CreateToolhelp32Snapshot(TH32CS_SNAPMODULE or TH32CS_SNAPMODULE32 {$ifdef darwin}or ifthen(targetself, TH32CS_SNAPMODULENOSYM,0){$endif},processid);
-
+    //if (ths = INVALID_HANDLE_VALUE) then
+    //begin
+    //  MessageBoxA(0, pchar('CreateToolhelp32Snapshot failed to get modules in pid: ' + inttostr(processid)), 'alert', 0);
+    //end;
     modulelistMREW.BeginRead;
     try
       newmodulelistpos:=0;
@@ -6046,6 +6060,7 @@ begin
             repeat
               s:=WinCPToUTF8(pchar(@me32.szModule[0]));
               x:=WinCPToUTF8(pchar(@me32.szExePath[0]));
+
               if (s[1]<>'[') then //do not extract the filename if it's a 'special' marker
                 modulename:=extractfilename(s)
               else

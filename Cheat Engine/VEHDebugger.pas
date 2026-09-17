@@ -61,12 +61,14 @@ type
     constructor create;
   end;
 
+  function CE_OpenProcessEx(pid: uint32; upInterface: boolean): uint32; stdcall;
+  function SetDebugAttachHandling( ptr: pointer ) : BOOL;
 {$endif}
 
 implementation
 
 {$ifdef windows}
-uses ProcessHandlerUnit, Globals, dialogs, mainunit2;
+uses ProcessHandlerUnit, Globals, dialogs, mainunit, mainunit2;
 
 resourcestring
   rsErrorWhileTryingToCreateTheConfigurationStructure = 'Error while trying '
@@ -523,15 +525,77 @@ begin
   result:=true;
 end;
 
+function ce_openProcess2(pid: uint32; upInterface: boolean): uint32;
+var
+  oldprocess: dword;
+  oldprocesshandle: thandle;
+begin
+
+  Result := 1;
+  try
+    if not mainform.openprocessPrologue then
+      exit;
+
+    DetachIfPossible;
+
+    oldprocess := processID;
+    oldprocesshandle := processhandle;
+
+    processhandler.processid := pid;
+
+    SetLastError(0);
+
+    Open_Process();
+
+    Result := GetLastError();
+
+    if processhandle <> 0 then
+    begin
+      Result := 0;
+
+      MainForm.ProcessLabel.Caption := inttohex(pid, 8) + '-' + getProcessnameFromProcessID(pid);
+      if (upInterface) then
+      begin
+        mainform.openProcessEpilogue('', 0, oldprocesshandle, False);
+      end;
+
+    end;
+
+  except
+  end;
+end;
+
+ function CE_OpenProcessEx(pid: uint32; upInterface: boolean): uint32; stdcall;
+var
+  oldpid: dword;
+  oldphandle: thandle;
+  oldprocessname: string;
+begin
+  if (mainform=nil) then
+  begin
+    result :=5;
+    exit();
+  end;
+  Result := ce_openProcess2(pid, upInterface);
+
+  if Result = 0 then
+  begin
+    symhandler.reinitialize();
+    symhandler.waitforsymbolsloaded;
+    symhandler.loadmodulelist;
+  end;
+end;
+
+ function SetDebugAttachHandling( ptr: pointer ) : BOOL;
+ begin
+     result := false;
+ end;
+
 function TVEHDebugInterface.DebugActiveProcess(dwProcessId: DWORD): WINBOOL;
 var
-  s: tstringlist;
   e: integer;
-  prefix: string;
-  testptr: ptruint;
-  mi: tmoduleinfo;
-  cfm: THandle;
-  err: boolean;
+  var
+  DataReturn: array[0..19] of UInt64;
 begin
   try
     debuggerAttachStatus:='Attaching VEH Debug';
@@ -544,51 +608,27 @@ begin
     end;
 
     is64bit:=processhandler.is64Bit;
-    if is64bit then
-      prefix:='-x86_64'
-    else
-      prefix:='-i386';
 
 
     result:=false;
 
-   { if symhandler.getmodulebyname('vehdebug'+prefix+'.dll',mi) then
-      exit; //no reattach supported right now     }
+                  
 
+    DataReturn[0] := dwProcessId;     
+    DataReturn[1] := UInt64(processhandler.processhandle); 
+    DataReturn[2] := UInt64(is64bit);       
+    DataReturn[3] := UInt64(@ConfigFileMapping);  
+    DataReturn[4] := UInt64(@VEHDebugView);       
+    DataReturn[5] := UInt64(@HasDebugEvent);
+    DataReturn[6] := UInt64(@HasHandledDebugEvent);
 
-
-
-    CreateGUID(guid);
-    guidstring:='"'+GUIDToString(guid)+'"';
-
-    //guidstring:='Global\'+GUIDToString(guid);
-    OutputDebugString('Creating filemap with name '+pchar(guidstring));
-    debuggerAttachStatus:='Creating filemap';
-    ConfigFileMapping:=CreateFileMapping(INVALID_HANDLE_VALUE,nil,PAGE_READWRITE,0,sizeof(TVEHDebugSharedMem),pchar(guidstring));
-
-    if ConfigFileMapping=0 then
-    begin
-      e:=getlasterror;
-      OutPutDebugString('Failed:'+inttostr(e));
-      raise exception.Create(Format(
-        rsErrorWhileTryingToCreateTheConfigurationStructure, [inttostr(e)]));
+    if ( not SetDebugAttachHandling(@DataReturn) ) then
+    begin     
+      debuggerAttachStatus:='Failed to Debug Attach Handling';
+      exit;
     end;
 
-    OutPutDebugString('Created the filemap');
-
-    VEHDebugView:=MapViewOfFile(ConfigFileMapping,FILE_MAP_READ or FILE_MAP_WRITE,0,0,sizeof(TVEHDebugSharedMem));
-    if (VEHDebugView=nil) then
-    begin
-      e:=GetLastError;
-      closehandle(ConfigFileMapping);
-
-      OutputDebugString('MapViewOfFile failed: '+inttostr(e));
-
-      raise exception.Create(Format(rsCheatEngineFailedToGetIntoTheConfig, [
-        inttostr(e)]));
-    end;
-
-    ZeroMemory(VEHDebugView,sizeof(TVEHDebugSharedMem));
+    result:=true;
 
     Heartbeat:=THeartBeat.Create(true);
     THeartBeat(Heartbeat).owner:=self;
@@ -602,82 +642,6 @@ begin
       VEHDebugView.ThreadWatchMethodConfig:=TPOLL_TCREATEREALCONTEXT
     else
       VEHDebugView.ThreadWatchMethodConfig:=0;;
-
-
-
-    HasDebugEvent:=CreateEvent(nil, false, false, nil);
-    HasHandledDebugEvent:=CreateEvent(nil, false, false, nil);
-
-    debuggerAttachStatus:='Duplicating handles';
-
-    if not DuplicateHandle(GetCurrentProcess, HasDebugEvent, processhandle, @VEHDebugView^.HasDebugEvent, 0, false, DUPLICATE_SAME_ACCESS) then
-      raise exception.Create(
-        rsFailureDuplicatingTheEventHandlesToTheOtherProcess);
-
-    if not DuplicateHandle(GetCurrentProcess, HasHandledDebugEvent, processhandle, @VEHDebugView^.HasHandledDebugEvent, 0, false, DUPLICATE_SAME_ACCESS) then
-      raise exception.Create(
-        rsFailureDuplicatingTheEventHandlesToTheOtherProcess);
-
-    if not DuplicateHandle(GetCurrentProcess, ConfigFileMapping, processhandle, @cfm, 0, false, DUPLICATE_SAME_ACCESS) then
-      raise exception.Create(rsFailureDuplicatingTheFilemapping);
-
-
-    debuggerAttachStatus:='Waiting for kernel32';
-    symhandler.waitforsymbolsloaded(true,'kernel32.dll');
-
-    debuggerAttachStatus:='fetching InitializeVEH symbol';
-    testptr:=symhandler.getAddressFromName('"vehdebug'+prefix+'.InitializeVEH"',false,err);
-    if err or (testptr=0) then
-    begin
-      try
-        debuggerAttachStatus:='Injecting vehdebug'+prefix+'.dll';
-        InjectDll(cheatenginedir+'vehdebug'+prefix+'.dll');
-      except
-      end;
-    end;
-
-
-    debuggerAttachStatus:='reloading symbols';
-    symhandler.reinitialize;
-    debuggerAttachStatus:='waiting for symbols from vehdebug'+prefix+'.dll';
-    symhandler.waitforsymbolsloaded(true,'vehdebug'+prefix+'.dll');
-
-    testptr:=symhandler.getAddressFromName('"vehdebug'+prefix+'.InitializeVEH"');
-
-    s:=tstringlist.Create;
-    try
-      s.Clear;
-      s.Add('"vehdebug'+prefix+'.ConfigName":');
-      s.add('db '''+guidstring+''',0');
-
-      s.Add('"vehdebug'+prefix+'.fm":');
-      if processhandler.is64Bit then
-        s.add('dq '+inttohex(cfm,8))
-      else
-        s.add('dd '+inttohex(cfm,8));
-
-      s.Add('CreateThread("vehdebug'+prefix+'.InitializeVEH")');
-
-      //Clipboard.SetTextBuf(pchar(s.text));
-      debuggerAttachStatus:='Assembling VEH injection script';
-
-      if autoassemble(s,false) then
-      begin
-        //debugger is attached and ready to go
-        active:=true;
-        THeartBeat(Heartbeat).StartVersionCheck;
-        debuggerAttachStatus:='VEH injection script assembled succesful';
-      end
-      else
-      begin
-        debuggerAttachStatus:='VEH injection script failed';
-//        showmessage(s.text);
-      end;
-
-      result:=true;
-    finally
-      s.free;
-    end;
 
     debuggerAttachStatus:='Ready';
   except
@@ -803,6 +767,8 @@ begin
 end;
 
 {$endif}
-
+exports
+  CE_OpenProcessEx,
+  SetDebugAttachHandling;
 end.
 

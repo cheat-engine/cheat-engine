@@ -399,7 +399,8 @@ begin
   Application.CreateForm(TformSettings, formSettings);
   Application.CreateForm(TAdvancedOptions, AdvancedOptions);
   Application.CreateForm(TComments, Comments);
-  Application.CreateForm(TTypeForm, TypeForm);
+  Application.CreateForm(TTypeForm, TypeForm);    
+  Application.CreateForm(TProcessWindow, ProcessWindow);
   {$ifdef darwin}
   Application.CreateForm(TfrmMacUmm, frmMacUmm);
   {$endif}

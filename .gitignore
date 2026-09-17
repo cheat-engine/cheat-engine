@@ -62,4 +62,15 @@ Cheat Engine/MonoDataCollector/MonoDataCollector/x64/Release/MonoData.941726A9.t
 *.vcxproj
 *.vsidx
 *.lpi
+*.json
+*.pch
+*.log
+*.recipe
+*.ilk
 Cheat Engine/MonoDataCollector/MonoDataCollector/MonoDataCollector.vcxproj
+*.pdb
+*.idb
+*.obj
+*.ipch
+*.db
+.suo
